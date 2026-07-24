@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wortketten – Spiel</title>
+<style>
+  :root {
+    --bg1: #1e1b4b;
+    --bg2: #4c1d95;
+    --accent: #f472b6;
+    --accent2: #34d399;
+    --card: rgba(255,255,255,0.08);
+    --card-border: rgba(255,255,255,0.16);
+    --text: #f5f3ff;
+    --text-dim: #c4b5fd;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at 20% 20%, var(--bg2), var(--bg1) 70%);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 560px;
+    padding: 24px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.8rem;
+    margin: 0 0 4px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 20px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    text-align: center;
+  }
+  .stat .value {
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+  .stat .label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+  }
+  #timer.low .value { color: var(--danger); }
+
+  .mode-select {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .mode-btn {
+    flex: 1;
+    min-width: 100px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: rgba(255,255,255,0.05);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.15s;
+  }
+  .mode-btn.active {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: #1e1b4b;
+    font-weight: 700;
+    border-color: transparent;
+  }
+  select#category {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    margin-bottom: 16px;
+    display: none;
+  }
+  select#category.visible { display: block; }
+
+  .chain-display {
+    min-height: 40px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+    align-items: center;
+  }
+  .chain-word {
+    background: rgba(255,255,255,0.1);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 0.9rem;
+  }
+  .chain-arrow {
+    color: var(--text-dim);
+  }
+  .needed-letter {
+    text-align: center;
+    margin-bottom: 12px;
+    font-size: 0.95rem;
+    color: var(--text-dim);
+  }
+  .needed-letter b {
+    color: var(--accent2);
+    font-size: 1.3rem;
+  }
+
+  form { display: flex; gap: 8px; }
+  input#wordInput {
+    flex: 1;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--card-border);
+    background: rgba(255,255,255,0.05);
+    color: var(--text);
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input#wordInput:focus { border-color: var(--accent2); }
+  input#wordInput.shake { animation: shake 0.3s; border-color: var(--danger); }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  button#submitBtn, button#startBtn, button#restartBtn {
+    padding: 12px 18px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: #1e1b4b;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .feedback {
+    min-height: 22px;
+    margin-top: 10px;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+  .feedback.ok { color: var(--accent2); }
+  .feedback.err { color: var(--danger); }
+
+  .intro, .gameover {
+    text-align: center;
+  }
+  .intro p, .gameover p {
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+  .gameover .final-score {
+    font-size: 2.4rem;
+    font-weight: 800;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin: 8px 0;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🔗 Wortketten</h1>
+  <div class="subtitle">Letzter Buchstabe = nächster Anfangsbuchstabe. Wie lang wird deine Kette?</div>
+
+  <div class="card">
+
+    <!-- INTRO SCREEN -->
+    <div id="intro" class="intro">
+      <div class="mode-select">
+        <button class="mode-btn active" data-mode="free">Freier Modus</button>
+        <button class="mode-btn" data-mode="category">Kategorie-Modus</button>
+      </div>
+      <select id="category">
+        <option value="tiere">🐾 Tiere</option>
+        <option value="staedte">🏙️ Städte</option>
+        <option value="essen">🍎 Obst & Gemüse</option>
+        <option value="berufe">💼 Berufe</option>
+      </select>
+      <p>60 Sekunden Zeit. Im freien Modus zählt jedes echte Wort (min. 2 Buchstaben). Im Kategorie-Modus musst du Wörter aus der gewählten Kategorie treffen.</p>
+      <button id="startBtn">Spiel starten</button>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game" class="hidden">
+      <div class="top-row">
+        <div class="stat" id="timer"><div class="value" id="timeValue">60</div><div class="label">Sekunden</div></div>
+        <div class="stat"><div class="value" id="scoreValue">0</div><div class="label">Punkte</div></div>
+        <div class="stat"><div class="value" id="streakValue">0</div><div class="label">Kette</div></div>
+        <div class="stat"><div class="value" id="bestValue">0</div><div class="label">Highscore</div></div>
+      </div>
+
+      <div class="needed-letter" id="neededLetter"></div>
+      <div class="chain-display" id="chainDisplay"></div>
+
+      <form id="wordForm" autocomplete="off">
+        <input id="wordInput" type="text" placeholder="Wort eingeben…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="submitBtn" type="submit">Los</button>
+      </form>
+      <div class="feedback" id="feedback"></div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="gameover" class="gameover hidden">
+      <p>Zeit abgelaufen!</p>
+      <div class="final-score" id="finalScore">0</div>
+      <p id="newBestMsg"></p>
+      <button id="restartBtn">Nochmal spielen</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  const WORD_BANKS = {
+    tiere: ["hund","katze","elefant","tiger","affe","eule","luchs","schlange","emu","uhu","hase","esel","löwe","wal","igel","leopard","dachs","schwein","natter","reh","hamster","robbe","biber","reiher","rabe","eber","bär","raupe","panda","ameise","erdmännchen","känguru","ur","ratte","eichhörnchen","schaf","fuchs","gans","schmetterling","giraffe","gazelle","alpaka","antilope","adler","reh","hyäne","yak","ente","ekaster"],
+    staedte: ["berlin","nürnberg","göttingen","münchen","erfurt","tübingen","nordhausen","neuss","stuttgart","trier","regensburg","gera","aachen","norderstedt","dresden","nürtingen","gießen","hamburg","gelsenkirchen","essen","cottbus","siegen","nordhorn","potsdam","dortmund","dorsten","stralsund","dachau","dessau","augsburg","greifswald","dresden","kiel","leverkusen","neubrandenburg","gronau","würzburg","zwickau","koblenz","zittau"],
+    essen: ["apfel","banane","limette","erdbeere","ente","tomate","erbse","zwiebel","nektarine","erdnuss","spargel","limone","erbeere","kartoffel","litschi","aubergine","erdbeere","olive","ei","zitrone","gurke","kirsche","möhre","rettich","salat","traube","mango","aprikose","orange","radieschen","kiwi","paprika"],
+    berufe: ["arzt","tischler","richter","reinigungskraft","koch","hebamme","elektriker","richter","raumausstatter","teilzeitkraft","tierarzt","zahnarzt","tänzer","fotograf","florist","tontechniker","krankenschwester","erzieher","raumpfleger","raucherberater","richterin","apotheker","raumfahrer","radiomoderator","imker","raumausstatterin","gärtner","raumausstatter","dolmetscher","reporter"]
+  };
+
+  const introEl = document.getElementById('intro');
+  const gameEl = document.getElementById('game');
+  const gameoverEl = document.getElementById('gameover');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const modeButtons = document.querySelectorAll('.mode-btn');
+  const categorySelect = document.getElementById('category');
+  const wordForm = document.getElementById('wordForm');
+  const wordInput = document.getElementById('wordInput');
+  const feedbackEl = document.getElementById('feedback');
+  const chainDisplay = document.getElementById('chainDisplay');
+  const neededLetterEl = document.getElementById('neededLetter');
+  const timeValue = document.getElementById('timeValue');
+  const timerStat = document.getElementById('timer');
+  const scoreValue = document.getElementById('scoreValue');
+  const streakValue = document.getElementById('streakValue');
+  const bestValue = document.getElementById('bestValue');
+  const finalScoreEl = document.getElementById('finalScore');
+  const newBestMsgEl = document.getElementById('newBestMsg');
+
+  let mode = 'free';
+  let category = 'tiere';
+  let chain = [];
+  let usedWords = new Set();
+  let score = 0;
+  let timeLeft = 60;
+  let timerId = null;
+  let neededLetter = null;
+  const DURATION = 60;
+
+  function bestKey() {
+    return mode === 'category' ? `wortketten_best_${mode}_${category}` : `wortketten_best_${mode}`;
+  }
+  function getBest() {
+    return parseInt(localStorage.getItem(bestKey()) || '0', 10);
+  }
+  function setBest(v) {
+    localStorage.setItem(bestKey(), String(v));
+  }
+
+  modeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mode = btn.dataset.mode;
+      categorySelect.classList.toggle('visible', mode === 'category');
+      bestValue.textContent = getBest();
+    });
+  });
+  categorySelect.addEventListener('change', () => {
+    category = categorySelect.value;
+    bestValue.textContent = getBest();
+  });
+
+  function normalize(w) {
+    return w.trim().toLowerCase()
+      .replace(/ä/g, 'ä').replace(/ö/g, 'ö').replace(/ü/g, 'ü');
+  }
+
+  function startGame() {
+    chain = [];
+    usedWords = new Set();
+    score = 0;
+    timeLeft = DURATION;
+    neededLetter = null;
+    scoreValue.textContent = '0';
+    streakValue.textContent = '0';
+    timeValue.textContent = String(DURATION);
+    timerStat.classList.remove('low');
+    bestValue.textContent = getBest();
+    chainDisplay.innerHTML = '';
+    feedbackEl.textContent = '';
+    feedbackEl.className = 'feedback';
+    updateNeededLetter();
+
+    introEl.classList.add('hidden');
+    gameoverEl.classList.add('hidden');
+    gameEl.classList.remove('hidden');
+    wordInput.value = '';
+    wordInput.focus();
+
+    clearInterval(timerId);
+    timerId = setInterval(() => {
+      timeLeft--;
+      timeValue.textContent = String(timeLeft);
+      if (timeLeft <= 10) timerStat.classList.add('low');
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  }
+
+  function updateNeededLetter() {
+    if (!neededLetter) {
+      neededLetterEl.innerHTML = mode === 'category'
+        ? `Starte mit einem beliebigen Wort aus <b>${categoryLabel()}</b>`
+        : `Starte mit einem beliebigen Wort`;
+    } else {
+      neededLetterEl.innerHTML = `Nächstes Wort beginnt mit <b>${neededLetter.toUpperCase()}</b>`;
+    }
+  }
+
+  function categoryLabel() {
+    const opt = categorySelect.selectedOptions[0];
+    return opt ? opt.textContent : category;
+  }
+
+  function addToChain(word) {
+    chain.push(word);
+    const wordSpan = document.createElement('span');
+    wordSpan.className = 'chain-word';
+    wordSpan.textContent = word;
+    if (chain.length > 1) {
+      const arrow = document.createElement('span');
+      arrow.className = 'chain-arrow';
+      arrow.textContent = '→';
+      chainDisplay.appendChild(arrow);
+    }
+    chainDisplay.appendChild(wordSpan);
+    chainDisplay.scrollLeft = chainDisplay.scrollWidth;
+  }
+
+  function showFeedback(msg, ok) {
+    feedbackEl.textContent = msg;
+    feedbackEl.className = 'feedback ' + (ok ? 'ok' : 'err');
+  }
+
+  function shakeInput() {
+    wordInput.classList.remove('shake');
+    void wordInput.offsetWidth;
+    wordInput.classList.add('shake');
+  }
+
+  wordForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = wordInput.value;
+    const word = normalize(raw);
+
+    if (!word) return;
+
+    if (word.length < 2) {
+      showFeedback('Wort muss mindestens 2 Buchstaben haben.', false);
+      shakeInput();
+      return;
+    }
+    if (usedWords.has(word)) {
+      showFeedback(`"${raw.trim()}" wurde schon verwendet.`, false);
+      shakeInput();
+      return;
+    }
+    if (neededLetter && word[0] !== neededLetter) {
+      showFeedback(`Muss mit "${neededLetter.toUpperCase()}" beginnen.`, false);
+      shakeInput();
+      return;
+    }
+    if (mode === 'category') {
+      const bank = WORD_BANKS[category];
+      if (!bank.includes(word)) {
+        showFeedback(`"${raw.trim()}" ist nicht in der Kategorie "${categoryLabel()}".`, false);
+        shakeInput();
+        return;
+      }
+    }
+
+    usedWords.add(word);
+    addToChain(word);
+    neededLetter = word[word.length - 1];
+    updateNeededLetter();
+
+    score += Math.max(1, word.length - 1);
+    scoreValue.textContent = String(score);
+    streakValue.textContent = String(chain.length);
+    showFeedback('Richtig! ✓', true);
+
+    wordInput.value = '';
+    wordInput.focus();
+  });
+
+  function endGame() {
+    clearInterval(timerId);
+    gameEl.classList.add('hidden');
+    gameoverEl.classList.remove('hidden');
+    finalScoreEl.textContent = String(score);
+    const best = getBest();
+    if (score > best) {
+      setBest(score);
+      newBestMsgEl.textContent = '🎉 Neuer Highscore!';
+    } else {
+      newBestMsgEl.textContent = `Highscore: ${best}`;
+    }
+  }
+
+  startBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', () => {
+    gameoverEl.classList.add('hidden');
+    introEl.classList.remove('hidden');
+    bestValue.textContent = getBest();
+  });
+
+  bestValue.textContent = getBest();
+})();
+</script>
+</body>
+</html>
