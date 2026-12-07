@@ -1,0 +1,81 @@
+# Personal AI Fitness Coach
+
+Fitness- und Ernährungs-App auf Deutsch mit individuellem Trainingsplan, Live-Training, Ernährungsplan mit Schweizer Lebensmitteln, Kalorientracker, Fortschrittskontrolle und KI-Coach. Sie läuft als Web-App bzw. installierbare PWA auf iPhone, Android und Desktop.
+
+## Schnellstart
+
+Voraussetzung ist **Node.js 22.13 oder neuer**. Es wird keine externe Datenbank benötigt, weil die App das integrierte SQLite von Node verwendet.
+
+```bash
+cd fitness-coach
+npm install
+npm start          # http://localhost:3000
+npm test           # Engine- und API-Tests
+```
+
+Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hinzufügen“. Danach läuft die App im Vollbild wie eine native App. Für die Kamera (Barcode-Scanner) braucht der Browser **HTTPS**, für den Einsatz im Netz also hinter einem Reverse-Proxy mit Zertifikat betreiben (z. B. Caddy oder nginx).
+
+### Konfiguration (Umgebungsvariablen)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `3000` | HTTP-Port |
+| `DB_FILE` | `data/fitness.db` | Pfad zur SQLite-Datenbank |
+| `ANTHROPIC_API_KEY` | – | Schaltet den KI-Modus des Coaches frei (alternativ `ant auth login` auf dem Server) |
+| `COACH_MODEL` | `claude-opus-5-5` | Modell für den KI-Coach |
+| `COACH_AI` | – | `off` schaltet die KI ab, dann läuft nur der regelbasierte Coach |
+| `OFF_DISABLED` | – | `1` schaltet die Online-Abfrage bei Open Food Facts ab |
+| `OFF_BASE_URL` | `https://world.openfoodfacts.org` | Alternative Open-Food-Facts-Instanz |
+
+Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
+
+## Funktionen
+
+- **Onboarding-Fragebogen**: Alter, Geschlecht, Grösse, Gewicht, Wunschgewicht, Körperfett, Ziel, Level, Beruf/Alltagsbewegung, Trainingstage und Dauer, Studio/Zuhause mit Geräten, Verletzungen, Ernährungsform, Allergien und Abneigungen.
+- **Trainingsplan**: Wahl des Splits nach Tagen, Level und Ziel (Ganzkörper, OK/UK, Push/Pull/Beine …). Gefiltert wird nach Geräten, Verletzungen und Level, an die Einheitsdauer angepasst, mit Aufwärmen, Cool-down, Startgewichten und Pausenzeiten.
+- **Automatische Anpassung**: Double-Progression (erst mehr Wiederholungen, dann mehr Gewicht), Deload nach wiederholtem Scheitern, Alternativvorschlag bei zu schweren Übungen, neuer Plan bei Stagnation. Verpasste Einheiten werden auf einen freien Tag verschoben oder in die nächste Einheit integriert.
+- **Übungsbibliothek**: rund 95 Übungen in 10 Kategorien mit animierter Demonstration, Körperposition, Schritt-für-Schritt-Anleitung, häufigen Fehlern, Alternativen und persönlichem Verlauf. Optionale Video-URLs (YouTube, Vimeo, MP4) werden im Player eingebettet.
+- **Live-Training**: Aufwärmen mit Timer, Sätze mit Gewicht und Wiederholungen, automatischer Pausentimer mit Ton und Vibration, Zeit-Übungen, „Zu schwer → Alternative“, Vorschau auf die nächste Übung, Bildschirm bleibt an, Fortsetzen nach Unterbruch, Bewertung und Speichern.
+- **Ernährung**: Grund- und Gesamtumsatz (Mifflin-St Jeor bzw. Katch-McArdle), Zielkalorien und Makros. Wochenplan mit Rezepten (Birchermüesli, Älplermagronen, Zürcher Geschnetzeltes …), Mengen auf dein Ziel skaliert, Lebensmittel und Rezepte tauschbar, vegetarisch, vegan, pescetarisch und Allergien berücksichtigt, Einkaufsliste.
+- **Tracker**: Suche in der lokalen Datenbank und bei Open Food Facts, Barcode-Scan (BarcodeDetector bzw. ZXing auf iOS), eigene Lebensmittel, Mahlzeit aus dem Plan übernehmen, Wasser, Makros und Restkalorien.
+- **Fortschritt**: Gewicht, Körperfett, Umfänge, Magermasse, Kalorien und Eiweiss pro Tag, Trainings pro Woche, Kraftentwicklung (geschätztes 1RM), erreichte Ziele, wöchentlicher Check-in.
+- **KI-Analysen**: Kalorien werden bei Gewichtsänderung neu berechnet, bei Plateau bzw. zu schnellem Abnehmen angepasst, dazu Hinweise bei zu wenig Eiweiss, Erholung und Stagnation sowie Meilensteine.
+- **Konto**: Registrierung und Login (scrypt-Hashes, Token-Sessions), Passwort ändern, Datenexport (JSON), Konto löschen. Die Daten liegen auf dem Server, deshalb sind sie auf allen Geräten synchron.
+
+## Architektur
+
+```
+server/
+  index.js            Express-App, Sicherheits-Header/CSP, statische Dateien
+  api.js              REST-API (/api/…)
+  auth.js             Passwort-Hashing, Sessions, Rate-Limit
+  db.js               SQLite-Schema (node:sqlite)
+  services.js         Datenzugriff
+  openfoodfacts.js    Barcode/Online-Suche mit Cache
+  data/               Übungen, Lebensmittel, Rezepte
+  engine/
+    training.js       Planerstellung, Progression, Wochenanpassung
+    nutrition.js      Bedarf, Makros, Ernährungsplan, Tausch, Einkaufsliste
+    insights.js       Analyse-Regeln („KI-Trainer“)
+    coach.js          Chat (Claude API mit regelbasiertem Fallback)
+public/               Vanilla-JS-Frontend (ES-Module, keine Build-Tools), PWA
+test/                 node:test
+```
+
+Das Projekt ist modular aufgebaut. Übungen, Rezepte und Lebensmittel sind reine Datenmodule und lassen sich leicht erweitern. Für ein echtes Video gibt man bei einer Übung `video: 'https://…'` an.
+
+## Apple Health, Apple Watch, Google Fit
+
+Für den Import von Gewicht und Körperfett gibt es eine Schnittstelle:
+
+```
+POST /api/integrations/health
+Authorization: Bearer <Token>
+{"source":"apple_health","samples":[{"date":"2026-01-15","weight":78.4,"body_fat":18.2}]}
+```
+
+Auf dem iPhone lässt sich das ohne eigene App über eine Kurzbefehle-Automation nutzen (Health-Werte abrufen, dann „Inhalte von URL abrufen“). Eine native Hülle (z. B. Capacitor) mit HealthKit- und Watch-Anbindung ist der nächste Ausbauschritt.
+
+## Hinweis
+
+Die App ersetzt keine ärztliche oder ernährungsmedizinische Beratung. Bei Verletzungen, Erkrankungen oder Schmerzen bitte vor dem Training eine Fachperson fragen.
