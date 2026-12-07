@@ -20,6 +20,9 @@ const INJURIES = [
   { id: 'handgelenk', name: 'Handgelenk' }, { id: 'ellbogen', name: 'Ellbogen' }, { id: 'nacken', name: 'Nacken' },
 ];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// Client-ID für idempotente Offline-Synchronisation (gleiche Anfrage mehrfach gesendet → nur einmal gespeichert)
+const cid = (b) => (/^[\w-]{8,64}$/.test(b?.client_id || '') ? b.client_id : null);
+const seen = (db, table, userId, clientId) => (clientId ? db.prepare(`SELECT id FROM ${table} WHERE user_id = ? AND client_id = ?`).get(userId, clientId) : null);
 const num = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 const arr = (v, allowed) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && (!allowed || allowed.includes(x))).slice(0, 30) : []);
 const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -290,7 +293,7 @@ export function createApi(db) {
     const exercises = Array.isArray(b.exercises) ? b.exercises.slice(0, 40) : [];
     if (!exercises.length) throw bad('Keine Übungen erfasst');
     // Idempotent: offline gespeicherte Trainings können mehrfach gesendet werden, ohne doppelt zu zählen
-    const clientId = /^[\w-]{8,64}$/.test(b.client_id || '') ? b.client_id : null;
+    const clientId = cid(b);
     if (clientId) {
       const ex = db.prepare('SELECT id, volume FROM workouts WHERE user_id = ? AND client_id = ?').get(userId, clientId);
       if (ex) return res.status(200).json({ id: ex.id, volume: Math.round(ex.volume || 0), insights: [], duplicate: true });
@@ -383,13 +386,16 @@ export function createApi(db) {
     const m = plan?.days?.[Number(req.body.day)]?.meals?.[req.body.meal];
     if (!m) throw new HttpError(404, 'Mahlzeit nicht gefunden');
     const date = DATE_RE.test(req.body.date) ? req.body.date : svc.today();
-    const ins = db.prepare('INSERT INTO food_entries (user_id, date, meal, food_ref, name, grams, kcal, protein, carbs, fat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const c = cid(req.body);
+    if (c && seen(db, 'food_entries', req.user.id, `${c}-0`)) return res.json({ ok: true, duplicate: true });
+    const ins = db.prepare('INSERT INTO food_entries (user_id, date, meal, food_ref, name, grams, kcal, protein, carbs, fat, client_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     tx(db, () => {
+      let n = 0;
       for (const i of m.ingredients) {
         const f = FOOD_MAP[i.food];
         if (!f) continue;
         const k = i.g / 100;
-        ins.run(req.user.id, date, req.body.meal, `db:${f.id}`, f.name, i.g, f.kcal * k, f.protein * k, f.carbs * k, f.fat * k);
+        ins.run(req.user.id, date, req.body.meal, `db:${f.id}`, f.name, i.g, f.kcal * k, f.protein * k, f.carbs * k, f.fat * k, c ? `${c}-${n++}` : null);
       }
     });
     res.json({ ok: true });
@@ -476,9 +482,11 @@ export function createApi(db) {
       if (c) f = { name: c.brand ? `${c.name} (${c.brand})` : c.name, kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat };
     }
     if (!f) throw bad('Lebensmittel nicht gefunden');
+    const dup = seen(db, 'food_entries', req.user.id, cid(b));
+    if (dup) return res.json({ id: dup.id, duplicate: true });
     const k = grams / 100;
-    const info = db.prepare('INSERT INTO food_entries (user_id, date, meal, food_ref, name, grams, kcal, protein, carbs, fat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(req.user.id, date, meal, ref, f.name, grams, f.kcal * k, f.protein * k, f.carbs * k, f.fat * k);
+    const info = db.prepare('INSERT INTO food_entries (user_id, date, meal, food_ref, name, grams, kcal, protein, carbs, fat, client_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(req.user.id, date, meal, ref, f.name, grams, f.kcal * k, f.protein * k, f.carbs * k, f.fat * k, cid(b));
     res.status(201).json({ id: Number(info.lastInsertRowid) });
   }));
 
@@ -491,10 +499,11 @@ export function createApi(db) {
     const date = DATE_RE.test(req.body.date) ? req.body.date : svc.today();
     const ml = num(req.body.ml, -2000, 3000);
     if (!ml) throw bad('Ungültige Menge');
-    if (ml < 0) {
-      const cur = svc.water(req.user.id, date);
-      db.prepare('INSERT INTO water_logs (user_id, date, ml) VALUES (?, ?, ?)').run(req.user.id, date, Math.max(ml, -cur));
-    } else db.prepare('INSERT INTO water_logs (user_id, date, ml) VALUES (?, ?, ?)').run(req.user.id, date, ml);
+    const c = cid(req.body);
+    if (!seen(db, 'water_logs', req.user.id, c)) {
+      const amount = ml < 0 ? Math.max(ml, -svc.water(req.user.id, date)) : ml;
+      db.prepare('INSERT INTO water_logs (user_id, date, ml, client_id) VALUES (?, ?, ?, ?)').run(req.user.id, date, amount, c);
+    }
     res.json({ water: svc.water(req.user.id, date) });
   }));
 
@@ -533,8 +542,10 @@ export function createApi(db) {
       arm: num(b.arm, 15, 70), thigh: num(b.thigh, 25, 100), hip: num(b.hip, 50, 200), energy: num(b.energy, 1, 5), sleep: num(b.sleep, 0, 14),
     };
     if (Object.values(vals).every((v) => v == null)) throw bad('Bitte mindestens einen Wert eintragen.');
-    const info = db.prepare(`INSERT INTO checkins (user_id, date, weight, body_fat, waist, chest, arm, thigh, hip, energy, sleep, notes, source)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, date, vals.weight, vals.body_fat, vals.waist, vals.chest, vals.arm, vals.thigh, vals.hip, vals.energy, vals.sleep, str(b.notes, 500), 'manual');
+    const dup = seen(db, 'checkins', req.user.id, cid(b));
+    if (dup) return res.json({ id: dup.id, insights: [], targets: svc.targets(req.user.id), duplicate: true });
+    const info = db.prepare(`INSERT INTO checkins (user_id, date, weight, body_fat, waist, chest, arm, thigh, hip, energy, sleep, notes, source, client_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, date, vals.weight, vals.body_fat, vals.waist, vals.chest, vals.arm, vals.thigh, vals.hip, vals.energy, vals.sleep, str(b.notes, 500), 'manual', cid(b));
     const created = analyze(svc, req.user.id);
     res.status(201).json({ id: Number(info.lastInsertRowid), insights: created, targets: svc.targets(req.user.id) });
   }));

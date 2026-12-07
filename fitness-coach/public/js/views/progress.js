@@ -173,7 +173,7 @@ export function checkinSheet(after) {
     try {
       const r = await api.post('/checkins', fd);
       s.close();
-      toast('Check-in gespeichert ✓');
+      toast(r.queued ? '📡 Check-in offline gespeichert – wird synchronisiert' : 'Check-in gespeichert ✓');
       if (r.insights?.length) setTimeout(() => toast(`🤖 ${r.insights[0].title}`, 'ok', 4500), 600);
       after?.();
     } catch (err) { toast(err.message, 'err'); }

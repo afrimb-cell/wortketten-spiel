@@ -1,5 +1,5 @@
 // Ernährung: Ernährungsplan, Rezepte, Lebensmitteltausch, Tagebuch/Tracker, Barcode, Einkaufsliste
-import { api } from '../api.js';
+import { api, offline } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on, sheet, MEALS, MEAL_COLORS, today, addDays, confirmDialog, esc } from '../ui.js';
 import { ring, macroBlock } from '../charts.js';
 import { scanBarcode } from './scanner.js';
@@ -96,12 +96,20 @@ function mealSheet(mp, day, meal, onChange) {
     });
   };
   s.el.querySelector('[data-log]').onclick = async () => {
-    await api.post('/mealplan/log', { day, meal, date: today() });
-    s.close(); toast(`${MEALS[meal]} im Tagebuch eingetragen ✓`);
+    const nu = m.nutrients;
+    const r = await api.post('/mealplan/log', { day, meal, date: today(), _display: { name: m.name, grams: m.ingredients.reduce((a, i) => a + i.g, 0), kcal: nu.kcal, protein: nu.protein, carbs: nu.carbs, fat: nu.fat } });
+    s.close(); savedToast(r, `${MEALS[meal]} im Tagebuch eingetragen ✓`);
   };
 }
 
 /* ======================= Tagebuch / Tracker ======================= */
+// Anzeige-Daten für Einträge, die offline in der Warteschlange landen
+const display = (name, per100, grams) => {
+  const k = grams / 100;
+  return { name, grams, kcal: per100.kcal * k, protein: per100.protein * k, carbs: per100.carbs * k, fat: per100.fat * k };
+};
+const savedToast = (r, msg) => toast(r?.queued ? '📡 Offline gespeichert – wird synchronisiert' : msg);
+
 // Frisches Element pro Aufbau, damit sich delegierte Listener nicht stapeln
 function fresh(el) { const n = el.cloneNode(false); el.replaceWith(n); return n; }
 
@@ -132,12 +140,21 @@ async function diary(el) {
     ${d.tips.map((tp) => html`<div class="suggestion" style="margin-top:12px"><span>🤖</span><div>${tp.text}</div></div>`)}
     <div class="stack" style="margin-top:14px">${Object.entries(MEALS).map(([k, name]) => html`<div class="card">
       <div class="card-title"><h3>${name}</h3><span class="small muted num">${fmt.n(byMeal[k].reduce((a, x) => a + x.kcal, 0))} kcal</span></div>
-      ${byMeal[k].length ? html`<div class="list">${byMeal[k].map((x) => html`<div class="list-item"><div class="grow"><div class="ellipsis"><b>${x.name}</b></div><div class="tiny muted">${fmt.n(x.grams)} g · E ${fmt.n(x.protein, 1)} g · KH ${fmt.n(x.carbs, 1)} g · F ${fmt.n(x.fat, 1)} g</div></div><b class="num small">${fmt.n(x.kcal)}</b><button class="btn sm ghost" data-del="${x.id}" aria-label="Eintrag löschen">${ic('trash')}</button></div>`)}</div>` : ''}
+      ${byMeal[k].length ? html`<div class="list">${byMeal[k].map((x) => html`<div class="list-item"><div class="grow"><div class="ellipsis"><b>${x.name}</b></div><div class="tiny muted">${x.pending ? html`<span class="badge warn" style="margin-right:6px" title="Wird synchronisiert, sobald du online bist">offline</span>` : ''}${fmt.n(x.grams)} g · E ${fmt.n(x.protein, 1)} g · KH ${fmt.n(x.carbs, 1)} g · F ${fmt.n(x.fat, 1)} g</div></div><b class="num small">${fmt.n(x.kcal)}</b><button class="btn sm ghost" data-del="${x.id}" aria-label="Eintrag löschen">${ic('trash')}</button></div>`)}</div>` : ''}
       <button class="btn sm block" data-add="${k}" style="margin-top:8px">${ic('plus')} Hinzufügen</button></div>`)}</div>`);
 
   on(el, 'click', '[data-date]', (e, b) => { state.date = addDays(state.date, Number(b.dataset.date)); diary(el); });
-  on(el, 'click', '[data-water]', async (e, b) => { await api.post('/water', { ml: Number(b.dataset.water), date: state.date }); diary(el); });
-  on(el, 'click', '[data-del]', async (e, b) => { await api.del(`/diary/${b.dataset.del}`); diary(el); });
+  on(el, 'click', '[data-water]', async (e, b) => {
+    try { await api.post('/water', { ml: Number(b.dataset.water), date: state.date }); diary(el); } catch (err) { toast(err.message, 'err'); }
+  });
+  on(el, 'click', '[data-del]', async (e, b) => {
+    const id = b.dataset.del;
+    try {
+      if (id.startsWith('q-')) offline.dequeue(id.slice(2)); // noch nicht synchronisiert → nur lokal entfernen
+      else await api.del(`/diary/${id}`);
+      diary(el);
+    } catch (err) { toast(err.message, 'err'); }
+  });
   on(el, 'click', '[data-add]', (e, b) => addFoodSheet(b.dataset.add, () => diary(el)));
 }
 
@@ -158,7 +175,11 @@ function addFoodSheet(meal, after) {
       items = await api.get(`/foods/search?q=${encodeURIComponent(q)}${online ? '&online=1' : ''}`);
       results.innerHTML = items.length ? String(html`<div class="list">${items.map((f, i) => html`<div class="food-result" data-pick="${i}"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${f.name}</b><div class="tiny muted">${f.kcal} kcal · E ${fmt.n(f.protein, 1)} g · KH ${fmt.n(f.carbs, 1)} g · F ${fmt.n(f.fat, 1)} g / 100 g${f.online ? ' · online' : ''}</div>${f.warning ? html`<div class="tiny" style="color:var(--warn)">${f.warning}</div>` : ''}</div>${ic('plus')}</div>`)}</div>`)
         : String(html`<p class="small muted">Nichts gefunden. ${online ? '' : raw('Versuche die Online-Suche oder erfasse das Lebensmittel selbst.')}</p>`);
-    } catch (e) { results.innerHTML = `<p class="error-msg">${esc(e.message)}</p>`; }
+    } catch (e) {
+      results.innerHTML = e.status === 0
+        ? '<p class="small muted">📡 Offline: Die Suche braucht eine Verbindung. Nutze „Zuletzt gegessen“ (Feld leeren) oder trage Mahlzeiten aus deinem Ernährungsplan mit „Gegessen“ ein.</p>'
+        : `<p class="error-msg">${esc(e.message)}</p>`;
+    }
   };
   // Zuletzt gegessen: Antippen öffnet die Menge, „+“ trägt die zuletzt verwendete Menge direkt ein
   let recent = [];
@@ -172,8 +193,8 @@ function addFoodSheet(meal, after) {
     e.stopPropagation();
     const f = recent[Number(b.dataset.quick)];
     try {
-      await api.post('/diary', { ref: f.ref, grams: f.lastGrams, meal, date: state.date });
-      s.close(); toast(`${f.name} eingetragen ✓`); after();
+      const r = await api.post('/diary', { ref: f.ref, grams: f.lastGrams, meal, date: state.date, _display: display(f.name, f, f.lastGrams) });
+      s.close(); savedToast(r, `${f.name} eingetragen ✓`); after();
     } catch (err) { toast(err.message, 'err'); }
   });
   on(s.el, 'click', '[data-recent]', (e, b) => {
@@ -216,8 +237,8 @@ function amountSheet(f, meal, after) {
   on(s.el, 'click', '[data-g]', (e, b) => { g.value = b.dataset.g; prev(); });
   s.el.querySelector('[data-ok]').onclick = async () => {
     try {
-      await api.post('/diary', { ref: f.ref, grams: Number(g.value), meal, date: state.date });
-      s.close(); toast('Eingetragen ✓'); after();
+      const r = await api.post('/diary', { ref: f.ref, grams: Number(g.value), meal, date: state.date, _display: display(f.name, f, Number(g.value)) });
+      s.close(); savedToast(r, 'Eingetragen ✓'); after();
     } catch (err) { toast(err.message, 'err'); }
   };
 }

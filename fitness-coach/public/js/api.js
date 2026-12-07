@@ -12,9 +12,9 @@ export class ApiError extends Error { constructor(status, msg, data) { super(msg
 
 /* ---------- Offline-Unterstützung ---------- */
 // GET-Antworten dieser Pfade werden lokal gespeichert und ohne Netz wiederverwendet
-const CACHEABLE = [/^\/me$/, /^\/meta$/, /^\/dashboard$/, /^\/plan$/, /^\/workout\/prepare\?dow=\d$/, /^\/exercises(\/[\w-]+)?$/, /^\/mealplan$/, /^\/shopping-list/, /^\/profile$/, /^\/warmups$/];
+const CACHEABLE = [/^\/foods\/recent$/, /^\/diary\?date=\d{4}-\d{2}-\d{2}$/, /^\/progress$/, /^\/me$/, /^\/meta$/, /^\/dashboard$/, /^\/plan$/, /^\/workout\/prepare\?dow=\d$/, /^\/exercises(\/[\w-]+)?$/, /^\/mealplan$/, /^\/shopping-list/, /^\/profile$/, /^\/warmups$/];
 // POST-Anfragen, die ohne Netz in die Warteschlange dürfen (müssen idempotent sein → client_id)
-const QUEUEABLE = [/^\/workouts$/];
+const QUEUEABLE = [/^\/workouts$/, /^\/diary$/, /^\/water$/, /^\/checkins$/, /^\/mealplan\/log$/];
 const CK = 'fc_cache:';
 const OUTBOX = 'fc_outbox';
 
@@ -34,7 +34,9 @@ export const offline = {
   setOutbox(list) { list.length ? localStorage.setItem(OUTBOX, JSON.stringify(list)) : localStorage.removeItem(OUTBOX); },
   usedCache: false, // true, wenn die letzte Ansicht aus dem Zwischenspeicher kam
   owner: null,      // Benutzer-ID: Warteschlangen-Einträge werden nur für dieses Konto gesendet
-  pending() { return this.outbox().filter((x) => x.owner === this.owner).length; },
+  pending() { return this.mine().length; },
+  mine() { return this.outbox().filter((x) => x.owner === this.owner); },
+  dequeue(clientId) { this.setOutbox(this.outbox().filter((x) => x.body.client_id !== clientId)); },
 };
 
 const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
@@ -43,7 +45,41 @@ let isOffline = false;
 const setOffline = (v) => { if (v !== isOffline) { isOffline = v; emit('fc:offline', v); } };
 export const connection = { get offline() { return isOffline; } };
 
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/* Noch nicht synchronisierte Einträge in zwischengespeicherte Daten einrechnen (sofortige Anzeige) */
+function applyPending(path, data) {
+  const items = offline.mine();
+  if (!items.length || !data) return data;
+  const add = (tot, n) => { for (const k of ['kcal', 'protein', 'carbs', 'fat']) tot[k] = (tot[k] || 0) + (n[k] || 0); tot.n = (tot.n || 0) + 1; };
+  const entryOf = (x) => ({ id: `q-${x.body.client_id}`, meal: x.body.meal, pending: true, ...(x.body._display || {}) });
+  const m = /^\/diary\?date=(.+)$/.exec(path);
+  if (m) {
+    const out = { ...data, entries: [...data.entries], totals: { ...data.totals } };
+    for (const x of items) {
+      if (x.body.date !== m[1]) continue;
+      if ((x.path === '/diary' || x.path === '/mealplan/log') && x.body._display) { const e = entryOf(x); out.entries.push(e); add(out.totals, e); }
+      if (x.path === '/water') out.water = Math.max(0, out.water + x.body.ml);
+    }
+    return out;
+  }
+  if (path === '/dashboard' && data.today) {
+    const t = { ...data.today, nutrition: { ...data.today.nutrition } };
+    for (const x of items) {
+      if (x.body.date !== t.date) continue;
+      if ((x.path === '/diary' || x.path === '/mealplan/log') && x.body._display) add(t.nutrition, x.body._display);
+      if (x.path === '/water') t.water = Math.max(0, t.water + x.body.ml);
+    }
+    return { ...data, today: t };
+  }
+  return data;
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
+  // Anfragen, die offline in die Warteschlange dürfen, bekommen eine Client-ID (idempotent) und ein festes Datum
+  if (method === 'POST' && body && QUEUEABLE.some((re) => re.test(path))) {
+    body = { ...body, client_id: body.client_id || newClientId(), date: body.date || localToday() };
+  }
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
@@ -55,7 +91,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     // Kein Netz: aus dem Zwischenspeicher lesen bzw. in die Warteschlange legen
     if (method === 'GET' && auth.token && CACHEABLE.some((re) => re.test(path))) {
       const c = offline.get(path);
-      if (c) { offline.usedCache = true; setOffline(true); return Array.isArray(c.data) ? c.data : { ...c.data, _offline: c.t }; }
+      if (c) { offline.usedCache = true; setOffline(true); return Array.isArray(c.data) ? c.data : applyPending(path, { ...c.data, _offline: c.t }); }
     }
     if (method === 'POST' && auth.token && offline.owner && QUEUEABLE.some((re) => re.test(path)) && body?.client_id) {
       const box = offline.outbox().filter((x) => x.body.client_id !== body.client_id);

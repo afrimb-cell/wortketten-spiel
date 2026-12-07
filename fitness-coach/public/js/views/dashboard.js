@@ -92,7 +92,9 @@ export async function render(main) {
 
   on(main, 'click', '[data-water]', async (e, b) => {
     try {
-      const r = await api.post('/water', { ml: Number(b.dataset.water) });
+      const ml = Number(b.dataset.water);
+      const r = await api.post('/water', { ml });
+      if (r.queued) r.water = Math.max(0, d.today.water + ml); // offline: lokal weiterzählen
       d.today.water = r.water;
       main.querySelector('#glasses').innerHTML = Array.from({ length: Math.ceil(t.water / 250) }, (_, i) => `<i class="${i < Math.round(r.water / 250) ? 'full' : ''}"></i>`).join('');
       main.querySelector("#waterLabel").textContent = `${fmt.n(r.water / 1000, 1)} / ${fmt.n(t.water / 1000, 1)} l`;

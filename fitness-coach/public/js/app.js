@@ -53,13 +53,13 @@ function netBanner(show) {
     document.body.appendChild(el);
   }
   const n = offline.pending();
-  el.textContent = `Offline – du siehst gespeicherte Daten.${n ? ` ${n} Training${n > 1 ? 's' : ''} wird synchronisiert, sobald du wieder online bist.` : ''}`;
+  el.textContent = `Offline – du siehst gespeicherte Daten.${n ? ` ${n === 1 ? '1 Eintrag wird' : `${n} Einträge werden`} synchronisiert, sobald du wieder online bist.` : ''}`;
 }
 async function sync() {
   if (!offline.pending()) return;
   const sent = await flushOutbox();
   if (sent) {
-    toast(sent > 1 ? `☁️ ${sent} offline gespeicherte Trainings synchronisiert` : '☁️ Offline gespeichertes Training synchronisiert', 'ok', 3500);
+    toast(sent > 1 ? `☁️ ${sent} offline gespeicherte Einträge synchronisiert` : '☁️ Offline gespeicherter Eintrag synchronisiert', 'ok', 3500);
     if (!document.querySelector('.live')) route();
   }
 }
@@ -78,6 +78,10 @@ async function prefetch() {
     for (const d of plan.week.filter((x) => x.type !== 'rest')) await api.get(`/workout/prepare?dow=${d.dow}`).catch(() => {});
     await api.get('/exercises').catch(() => {});
     await api.get('/mealplan').catch(() => {});
+    await api.get('/foods/recent').catch(() => {});
+    await api.get('/progress').catch(() => {});
+    const t = new Date(); const iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    await api.get(`/diary?date=${iso}`).catch(() => {});
   } catch { prefetched = false; }
 }
 

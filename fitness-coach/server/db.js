@@ -173,8 +173,10 @@ export function openDb(file) {
 // Einfache Migrationen für bestehende Datenbanken (neue Spalten)
 function migrate(db) {
   const has = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
-  if (!has('workouts', 'client_id')) db.exec('ALTER TABLE workouts ADD COLUMN client_id TEXT');
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS workouts_client ON workouts(user_id, client_id) WHERE client_id IS NOT NULL');
+  for (const t of ['workouts', 'food_entries', 'water_logs', 'checkins']) {
+    if (!has(t, 'client_id')) db.exec(`ALTER TABLE ${t} ADD COLUMN client_id TEXT`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_client ON ${t}(user_id, client_id) WHERE client_id IS NOT NULL`);
+  }
 }
 
 // Kleine Helfer

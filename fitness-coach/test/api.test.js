@@ -51,6 +51,17 @@ test('Dashboard, Plan, Ernährung, Tagebuch', async () => {
   assert.equal(add.status, 201);
   const diary = await call('/diary');
   assert.ok(diary.data.totals.kcal > 250);
+  // Offline-Synchronisation: gleiche client_id → nur einmal gespeichert (Tagebuch, Wasser)
+  const q = { ref: search.data[0].ref, grams: 50, meal: 'snack', client_id: 'diary-client-01', _display: { name: 'x' } };
+  const d1 = await call('/diary', { method: 'POST', body: q });
+  const d2 = await call('/diary', { method: 'POST', body: q });
+  assert.equal(d2.data.duplicate, true);
+  assert.equal(d2.data.id, d1.data.id);
+  await call(`/diary/${d1.data.id}`, { method: 'DELETE' });
+  const w1 = await call('/water', { method: 'POST', body: { ml: 250, client_id: 'water-client-01' } });
+  const w2 = await call('/water', { method: 'POST', body: { ml: 250, client_id: 'water-client-01' } });
+  assert.equal(w1.data.water, 250);
+  assert.equal(w2.data.water, 250);
   const recent = await call('/foods/recent');
   assert.equal(recent.data[0].lastGrams, 80);
   assert.ok(Math.abs(recent.data[0].kcal - search.data[0].kcal) <= 1);
