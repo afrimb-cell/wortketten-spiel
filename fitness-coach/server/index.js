@@ -18,6 +18,22 @@ export function createApp(db, opts = {}) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'");
     next();
   });
+  // CORS für die native App (Capacitor lädt die Oberfläche lokal: capacitor://localhost bzw. https://localhost)
+  // Die API nutzt Bearer-Tokens statt Cookies, daher sind Anfragen anderer Seiten ohne Token wirkungslos.
+  const origins = (process.env.CORS_ORIGINS || 'capacitor://localhost,https://localhost,http://localhost').split(',').map((s) => s.trim()).filter(Boolean);
+  app.use('/api', (req, res, next) => {
+    const o = req.headers.origin;
+    if (o && origins.includes(o)) {
+      res.setHeader('Access-Control-Allow-Origin', o);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      res.setHeader('Access-Control-Max-Age', '86400');
+      if (req.method === 'OPTIONS') return res.status(204).end();
+    }
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
   const api = createApi(db, opts);
   app.locals.reports = api.reports;

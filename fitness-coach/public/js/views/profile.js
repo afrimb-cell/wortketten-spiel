@@ -1,10 +1,13 @@
 // Mein Profil: Angaben bearbeiten, Zielwerte, Konto, Daten & Integrationen
+import { API_BASE } from '../config.js';
 import { api, auth } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on, sheet, confirmDialog } from '../ui.js';
 import { STEPS, bindForm, missing, GOAL_OPTS, LEVEL_OPTS, JOB_OPTS, DIET_OPTS, DAY_SHORT } from './profileForm.js';
 import { logout } from '../app.js';
 import { remindersSheet } from './reminders.js';
 import { reportSheet } from './report.js';
+import { healthSheet } from './health.js';
+import { isNative, healthName } from '../native.js';
 
 const label = (opts, v) => opts.find((o) => String(o[0]) === String(v))?.[2] ?? '–';
 
@@ -57,11 +60,11 @@ export async function render(main, params, ctx) {
       <div class="list-item" data-report style="cursor:pointer"><div class="grow"><b>Wochenbericht per E-Mail</b><div class="tiny muted">Jeden Montag deine Bilanz und Ziele im Postfach</div></div>${ic('mail')}</div>
       <div class="list-item" data-pw style="cursor:pointer"><div class="grow"><b>Passwort ändern</b><div class="tiny muted">Meldet alle anderen Geräte ab</div></div>${ic('chevron')}</div>
       <div class="list-item" data-export style="cursor:pointer"><div class="grow"><b>Daten exportieren</b><div class="tiny muted">Alle deine Daten als JSON-Datei</div></div>${ic('download')}</div>
-      <div class="list-item" data-health style="cursor:pointer"><div class="grow"><b>Apple Health / Watch & Google Fit</b><div class="tiny muted">Schnittstelle für Gewicht & Körperfett</div></div>${ic('chevron')}</div>
+      <div class="list-item" data-health style="cursor:pointer"><div class="grow"><b>${isNative() ? healthName() : 'Apple Health, Watch & Health Connect'}</b><div class="tiny muted">Gewicht, Schritte, Schlaf und Workouts automatisch übernehmen</div></div>${ic('chevron')}</div>
       <div class="list-item" data-logout style="cursor:pointer"><div class="grow"><b>Abmelden</b></div>${ic('logout')}</div>
       <div class="list-item" data-delete style="cursor:pointer;color:var(--danger)"><div class="grow"><b>Konto löschen</b><div class="tiny muted">Alle Daten werden unwiderruflich entfernt</div></div>${ic('trash')}</div>
     </div></div>
-    <p class="tiny muted" style="margin-top:16px">KI-Coach: ${me.ai ? 'KI-Modus aktiv' : 'Basis-Modus (regelbasiert)'} · Deine Daten werden verschlüsselt übertragen und nur für dein Coaching verwendet. Die App ersetzt keine ärztliche Beratung.</p>`);
+    <p class="tiny muted" style="margin-top:16px">KI-Coach: ${me.ai ? 'KI-Modus aktiv' : 'Basis-Modus (regelbasiert)'} · Deine Daten werden verschlüsselt übertragen und nur für dein Coaching verwendet. Die App ersetzt keine ärztliche Beratung. <a href="/privacypolicy.html" target="_blank" rel="noopener">Datenschutz</a></p>`);
 
   const openEdit = (id) => editSheet(STEPS.find((s) => s.id === id), p, meta, () => render(main, params, ctx));
   on(main, 'click', '[data-edit]', (e, el) => openEdit(el.dataset.edit));
@@ -115,7 +118,7 @@ function passwordSheet() {
 
 async function exportData() {
   try {
-    const r = await fetch('/api/export', { headers: { Authorization: `Bearer ${auth.token}` } });
+    const r = await fetch(API_BASE + '/api/export', { headers: { Authorization: `Bearer ${auth.token}` } });
     if (!r.ok) throw new Error('Export fehlgeschlagen');
     const blob = await r.blob();
     const a = document.createElement('a');
@@ -124,19 +127,6 @@ async function exportData() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   } catch (e) { toast(e.message, 'err'); }
-}
-
-function healthSheet() {
-  sheet('Apple Health, Watch & Google Fit', html`
-    <p class="small">Die App besitzt eine Schnittstelle, über die Gewicht und Körperfett automatisch importiert werden können – z. B. über die iOS-App <b>Kurzbefehle</b> (Automation „Täglich“ → „Health-Messwerte abrufen“ → „Inhalte von URL abrufen“).</p>
-    <div class="card flat small" style="margin:12px 0"><b>POST</b> <code>${location.origin}/api/integrations/health</code><br>
-      Header: <code>Authorization: Bearer &lt;dein Token&gt;</code><br>
-      Body: <code>{"source":"apple_health","samples":[{"date":"2026-01-15","weight":78.4,"body_fat":18.2}]}</code></div>
-    <button class="btn block" data-token>${ic('download')} Token in Zwischenablage kopieren</button>
-    <p class="tiny muted" style="margin-top:10px">Behandle den Token wie ein Passwort. Er wird ungültig, wenn du dich abmeldest oder das Passwort änderst. Eine native App mit direkter HealthKit-/Watch-Anbindung ist als nächster Ausbauschritt vorbereitet.</p>`)
-    .el.querySelector('[data-token]').onclick = async () => {
-      try { await navigator.clipboard.writeText(auth.token); toast('Token kopiert'); } catch { toast('Kopieren nicht möglich', 'err'); }
-    };
 }
 
 function deleteSheet() {

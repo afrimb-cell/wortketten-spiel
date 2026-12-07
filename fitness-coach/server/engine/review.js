@@ -35,6 +35,11 @@ export function weeklyReview(svc, db, userId, monday, today = svc.today()) {
   const minutes = workouts.reduce((a, w) => a + (w.duration_min || 0), 0);
   const ratings = workouts.filter((w) => w.rating).map((w) => w.rating);
 
+  // Zusätzliche Aktivitäten und Schritte aus Apple Health / Health Connect
+  const extra = db.prepare('SELECT type, duration_min FROM health_activities WHERE user_id = ? AND date >= ? AND date <= ?').all(userId, monday, end);
+  const stepRows = db.prepare('SELECT steps FROM health_daily WHERE user_id = ? AND date >= ? AND date <= ? AND steps IS NOT NULL').all(userId, monday, end);
+  const avgSteps = stepRows.length ? Math.round(stepRows.reduce((a, r) => a + r.steps, 0) / stepRows.length) : null;
+
   // Neue Bestleistungen (geschätztes 1RM über allen bisherigen Werten)
   const weekSets = db.prepare('SELECT exercise_id, weight, reps FROM set_logs WHERE user_id = ? AND date >= ? AND date <= ? AND weight > 0 AND reps > 0').all(userId, monday, end);
   const bestWeek = {};
@@ -83,6 +88,9 @@ export function weeklyReview(svc, db, userId, monday, today = svc.today()) {
   else if (plannedSoFar) improve.push(complete ? 'Kein Training absolviert.' : 'Diese Woche noch kein Training absolviert.');
   if (prs.length) good.push(`${prs.length} neue Bestleistung${prs.length > 1 ? 'en' : ''}: ${prs.slice(0, 3).map((p) => `${p.name} (+${p.gain} kg)`).join(', ')}.`);
   if (prevVolume && volume > prevVolume * 1.05) good.push(`Trainingsvolumen um ${Math.round((volume / prevVolume - 1) * 100)} % gesteigert.`);
+  if (extra.length) good.push(`Dazu ${extra.length} weitere Aktivität${extra.length > 1 ? 'en' : ''} (${extra.reduce((a, x) => a + (x.duration_min || 0), 0)} Min.) aus Apple Health / Health Connect.`);
+  if (avgSteps != null && avgSteps >= 8000) good.push(`Im Schnitt ${avgSteps.toLocaleString('de-CH')} Schritte pro Tag.`);
+  else if (avgSteps != null && avgSteps < 5000) improve.push(`Nur Ø ${avgSteps.toLocaleString('de-CH')} Schritte pro Tag.`);
   const tage = (k) => `${k} Tag${k === 1 ? '' : 'en'}`;
   if (nutDays && logged.length >= Math.min(5, nutDays)) good.push(`Ernährung an ${tage(logged.length)} erfasst – so lässt sich alles exakt steuern.`);
   else if (nutDays && logged.length < Math.ceil(nutDays / 2)) improve.push(`Ernährung nur an ${logged.length} von ${nutDays} Tagen erfasst.`);
@@ -109,6 +117,7 @@ export function weeklyReview(svc, db, userId, monday, today = svc.today()) {
   if (avgKcal != null && targets.kcal && avgKcal < targets.kcal * 0.85) next.push('Du isst deutlich zu wenig – das bremst Regeneration und Muskelaufbau. Snacks einplanen.');
   if (!inWeek.length) next.push('Einmal pro Woche Gewicht und Taille eintragen, damit ich deinen Plan exakt anpassen kann.');
   if (sleepVals.length && sleepVals.reduce((a, b) => a + b, 0) / sleepVals.length < 6.5) next.push('Mehr Schlaf (7–9 h) – dort passiert Muskelaufbau und Fettverbrennung.');
+  if (avgSteps != null && avgSteps < 5000) next.push('Täglich 20–30 Minuten zügig spazieren – mehr Alltagsbewegung verbrennt viele Kalorien, ohne die Erholung zu stören.');
   if (!next.length) next.push(prs.length ? 'Weiter so! Halte die Progression: saubere Technik vor mehr Gewicht.' : 'Versuche bei einer Übung pro Training eine Wiederholung mehr als letzte Woche.');
 
   const headline = !complete
@@ -119,6 +128,7 @@ export function weeklyReview(svc, db, userId, monday, today = svc.today()) {
     monday, sunday, complete, daysElapsed, score, headline,
     training: { done: workouts.length, planned: plannedWeek, plannedSoFar, minutes, volume: Math.round(volume), prevVolume: Math.round(prevVolume), avgRating: ratings.length ? round(ratings.reduce((a, b) => a + b, 0) / ratings.length, 1) : null, workouts },
     nutrition: { evaluatedDays: nutDays, today: todayNut, loggedDays: logged.length, avgKcal: avgKcal != null ? Math.round(avgKcal) : null, avgProtein: avgProtein != null ? Math.round(avgProtein) : null, kcalHit, proteinHit, targetKcal: targets.kcal, targetProtein: targets.protein, days },
+    activity: { avgSteps, extra: extra.length, extraMinutes: extra.reduce((a, x) => a + (x.duration_min || 0), 0) },
     body: { weightNow, weightBefore, weightChange, checkins: inWeek.length },
     prs: prs.slice(0, 5),
     good, improve, next: next.slice(0, 3),

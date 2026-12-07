@@ -15,6 +15,7 @@ import { createVideoStore, normalizeVideoUrl, adminVideos } from './videos.js';
 import crypto from 'node:crypto';
 import { createMailer } from './mailer.js';
 import { createReports } from './reports.js';
+import { createHealthStore } from './health.js';
 import { coachReply, buildContext, aiAvailable, dailyTip } from './engine/coach.js';
 import { lookupBarcode, searchOnline } from './openfoodfacts.js';
 
@@ -75,6 +76,7 @@ export function createApi(db, { mailer = createMailer(), appUrl } = {}) {
   const reports = createReports(db, svc, mailer, appUrl !== undefined ? { appUrl } : {});
   r.reports = reports;
   const videos = createVideoStore(db);
+  const health = createHealthStore(db);
   const auth = authMiddleware(db);
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -204,7 +206,9 @@ ${form ? '<form method="post"><button style="background:#22c55e;color:#06210f;bo
       const rv = weeklyReview(svc, db, userId, weekMonday(new Date(daysAgo(7) + 'T12:00:00')));
       if (rv.training.done || rv.nutrition.loggedDays) lastWeek = { monday: rv.monday, score: rv.score, headline: rv.headline };
     }
-    res.json({ lastWeek,
+    // Werte aus Apple Health / Health Connect (Schlaf zählt zum Tag des Aufwachens)
+    const healthInfo = health.hasData(userId) ? { today: health.daily(userId, today, today)[0] || null, activities: health.activities(userId, today, today) } : null;
+    res.json({ lastWeek, health: healthInfo,
       user: req.user, profile, targets,
       today: { date: today, nutrition: nut, water, day: todayDay, workoutDone: todayDay?.status === 'done' },
       week: sched ? sched.days.map((d) => ({ dow: d.dow, dayName: d.dayName, type: d.type, title: d.moved ? d.moved.title : d.title, status: d.moved ? 'moved-here' : d.status, date: d.date })) : [],
@@ -714,27 +718,21 @@ ${form ? '<form method="post"><button style="background:#22c55e;color:#06210f;bo
       exportedAt: new Date().toISOString(), user: req.user, profile: svc.getProfile(u), plan: svc.getActivePlan(u), mealPlan: svc.getMealPlan(u),
       checkins: q('SELECT * FROM checkins WHERE user_id = ?'), workouts: q('SELECT * FROM workouts WHERE user_id = ?'),
       sets: q('SELECT * FROM set_logs WHERE user_id = ?'), foodEntries: q('SELECT * FROM food_entries WHERE user_id = ?'),
-      water: q('SELECT * FROM water_logs WHERE user_id = ?'), videos: q('SELECT exercise_id, url FROM user_videos WHERE user_id = ?'), goals: q('SELECT * FROM goals WHERE user_id = ?'),
+      water: q('SELECT * FROM water_logs WHERE user_id = ?'), videos: q('SELECT exercise_id, url FROM user_videos WHERE user_id = ?'),
+      healthDaily: q('SELECT * FROM health_daily WHERE user_id = ?'), healthActivities: q('SELECT * FROM health_activities WHERE user_id = ?'), goals: q('SELECT * FROM goals WHERE user_id = ?'),
     });
   });
 
-  // Schnittstelle für spätere Integrationen (Apple Health / Google Fit / Apple Watch via native App oder Kurzbefehle)
+  // Import aus Apple Health / Health Connect (native App) oder Kurzbefehlen. Wiederholte Syncs erzeugen keine Duplikate.
   r.post('/integrations/health', wrap((req, res) => {
-    const items = Array.isArray(req.body?.samples) ? req.body.samples.slice(0, 500) : [];
-    const source = ['apple_health', 'google_fit', 'watch', 'import'].includes(req.body?.source) ? req.body.source : 'import';
-    let n = 0;
-    tx(db, () => {
-      for (const s of items) {
-        if (!DATE_RE.test(s.date)) continue;
-        const w = num(s.weight, 30, 300), bf = num(s.body_fat, 3, 60);
-        if (w == null && bf == null) continue;
-        db.prepare('INSERT INTO checkins (user_id, date, weight, body_fat, source) VALUES (?, ?, ?, ?, ?)').run(req.user.id, s.date, w, bf, source);
-        n++;
-      }
-    });
-    analyze(svc, req.user.id);
-    res.json({ imported: n });
+    const result = health.importData(req.user.id, req.body || {});
+    if (result.checkins) analyze(svc, req.user.id);
+    res.json({ imported: result.checkins, ...result });
   }));
+  r.get('/health', (req, res) => {
+    const today = svc.today();
+    res.json({ connected: health.hasData(req.user.id), daily: health.daily(req.user.id, daysAgo(29), today), activities: health.activities(req.user.id, daysAgo(29), today) });
+  });
 
   r.delete('/account', wrap((req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);

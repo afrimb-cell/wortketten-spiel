@@ -159,6 +159,25 @@ CREATE TABLE IF NOT EXISTS calendar_tokens (
   token TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS health_daily (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  steps INTEGER, active_kcal INTEGER, sleep_hours REAL, resting_hr INTEGER,
+  source TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, date)
+);
+CREATE TABLE IF NOT EXISTS health_activities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ext_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  type TEXT NOT NULL,
+  started_at TEXT, duration_min INTEGER, kcal INTEGER, distance_km REAL,
+  source TEXT NOT NULL, source_name TEXT,
+  UNIQUE (user_id, ext_id)
+);
+CREATE INDEX IF NOT EXISTS health_activities_date ON health_activities(user_id, date);
 `;
 
 export function openDb(file) {

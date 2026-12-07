@@ -1,6 +1,8 @@
 // App-Shell, Routing und Sitzungsverwaltung
 import { api, auth, offline, flushOutbox } from './api.js';
 import { icon, esc, toast } from './ui.js';
+import { isNative, startHealthAutoSync } from './native.js';
+import { API_BASE } from './config.js';
 
 export const ctx = { user: null, meta: null, ai: false };
 
@@ -70,6 +72,7 @@ window.addEventListener('online', () => { netBanner(false); sync(); });
 
 // Im Hintergrund alles laden, was fürs Training ohne Netz nötig ist
 let prefetched = false;
+let healthStarted = false;
 async function prefetch() {
   if (prefetched || !navigator.onLine) return;
   prefetched = true;
@@ -93,6 +96,7 @@ async function route() {
   offline.put('/me', { user: ctx.user, hasProfile: ctx.hasProfile, ai: ctx.ai }); // Anmeldestatus für Offline-Start
   if (offline.pending() && navigator.onLine) sync();
   setTimeout(prefetch, 2500);
+  if (!healthStarted) { healthStarted = true; startHealthAutoSync(); }
   const [name, ...params] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
   const loader = ROUTES[name] || ROUTES.dashboard;
   // Frisches Element pro Ansicht, damit keine Event-Listener der vorherigen Ansicht übrig bleiben
@@ -138,6 +142,7 @@ export async function logout() {
   try { await api.post('/auth/logout'); } catch { /* ignore */ }
   auth.set(null);
   ctx.user = null; offline.owner = null; prefetched = false;
+  localStorage.removeItem('fc_health'); // Health-Verbindung gehört zum angemeldeten Konto
   app.innerHTML = '';
   route();
 }
@@ -161,7 +166,8 @@ async function boot() {
   route();
 }
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+// In der nativen App liegen alle Dateien bereits im App-Paket – dort kein Service Worker
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !isNative() && !API_BASE) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 boot();

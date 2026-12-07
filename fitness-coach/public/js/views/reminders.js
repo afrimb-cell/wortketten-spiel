@@ -1,4 +1,5 @@
 // Erinnerungen über den Handy-Kalender (Abo-Link mit Weckern)
+import { API_BASE } from '../config.js';
 import { api, auth } from '../api.js';
 import { html, sheet, toast, ic, confirmDialog, on } from '../ui.js';
 
@@ -63,7 +64,7 @@ export async function remindersSheet() {
   });
   on(root, 'click', '[data-file]', async () => {
     try {
-      const r = await fetch('/api/calendar.ics', { headers: { Authorization: `Bearer ${auth.token}` } });
+      const r = await fetch(API_BASE + '/api/calendar.ics', { headers: { Authorization: `Bearer ${auth.token}` } });
       if (!r.ok) throw new Error('Download fehlgeschlagen');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await r.blob());

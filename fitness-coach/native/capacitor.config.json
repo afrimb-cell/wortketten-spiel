@@ -1,0 +1,13 @@
+{
+  "appId": "ch.fitnesscoach.app",
+  "appName": "Fitness Coach",
+  "webDir": "www",
+  "backgroundColor": "#0b0c0d",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b0c0d"
+  },
+  "android": {
+    "backgroundColor": "#0b0c0d"
+  }
+}

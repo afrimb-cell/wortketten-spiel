@@ -1,3 +1,4 @@
+import { API_BASE } from './config.js';
 // API-Client mit Token-Verwaltung, Offline-Zwischenspeicher und Warteschlange für Trainings
 const KEY = 'fc_token';
 export const auth = {
@@ -85,7 +86,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   let res;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal });
+    res = await fetch(`${API_BASE}/api${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     // Kein Netz: aus dem Zwischenspeicher lesen bzw. in die Warteschlange legen
@@ -99,6 +100,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       offline.setOutbox(box);
       setOffline(true);
       emit('fc:outbox', box.length);
+      emit('fc:logged', { path, body });
       return { queued: true };
     }
     setOffline(true);
@@ -116,6 +118,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     throw new ApiError(res.status, data?.error || `Fehler ${res.status}`, data);
   }
   if (method === 'GET' && CACHEABLE.some((re) => re.test(path))) offline.put(path, data);
+  if (method === 'POST' && body?.client_id) emit('fc:logged', { path, body });
   return data;
 }
 api.get = (p, o) => api(p, o);
@@ -133,7 +136,7 @@ export function flushOutbox() {
     for (const item of offline.outbox().filter((x) => x.owner === offline.owner)) {
       try {
         const headers = { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${auth.token}` };
-        const r = await fetch(`/api${item.path}`, { method: 'POST', headers, body: JSON.stringify(item.body) });
+        const r = await fetch(`${API_BASE}/api${item.path}`, { method: 'POST', headers, body: JSON.stringify(item.body) });
         if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429)) {
           // erfolgreich oder dauerhaft ungültig → aus der Warteschlange entfernen
           offline.setOutbox(offline.outbox().filter((x) => x.body.client_id !== item.body.client_id));

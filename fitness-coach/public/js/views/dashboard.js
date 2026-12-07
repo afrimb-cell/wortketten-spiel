@@ -4,8 +4,14 @@ import { html, mount, raw, fmt, ic, toast, loading, errorBox, on } from '../ui.j
 import { ring, macroBlock, lineChart } from '../charts.js';
 import { insightCard, applyInsight } from './insights.js';
 import { checkinSheet } from './progress.js';
+import { healthSheet } from './health.js';
+import { isNative, healthName } from '../native.js';
 
 const ST_ICON = { done: '✓', missed: '!', moved: '→', merged: '↗', skipped: '–', rest: '·', planned: '', today: '', 'moved-here': '↺' };
+
+// Nach einem Health-Sync im Hintergrund das sichtbare Dashboard aktualisieren
+let current = null;
+window.addEventListener('fc:health-synced', () => { if (current?.isConnected && !document.querySelector('.sheet-bg')) render(current); });
 
 export async function render(main) {
   loading(main, 4);
@@ -68,6 +74,19 @@ export async function render(main) {
       </div>
     </div>
 
+    ${d.health ? html`<div class="card click" data-health-card style="margin-top:14px">
+      <div class="card-title"><h3>${ic('heart')} Aktivität</h3><span class="tiny muted">${isNative() ? healthName() : 'aus Apple Health / Health Connect'}</span></div>
+      <div class="grid-4">
+        <div><div class="kpi-label">Schritte</div><div class="kpi">${d.health.today?.steps != null ? fmt.n(d.health.today.steps) : '–'}</div></div>
+        <div><div class="kpi-label">Aktiv</div><div class="kpi">${d.health.today?.active_kcal ?? '–'}<small>kcal</small></div></div>
+        <div><div class="kpi-label">Schlaf</div><div class="kpi">${d.health.today?.sleep_hours != null ? fmt.n(d.health.today.sleep_hours, 1) : '–'}<small>h</small></div></div>
+        <div><div class="kpi-label">Ruhepuls</div><div class="kpi">${d.health.today?.resting_hr ?? '–'}</div></div>
+      </div>
+      ${d.health.activities.length ? html`<div class="small muted" style="margin-top:10px">${d.health.activities.map((a) => `${a.name} ${a.duration_min} Min.${a.kcal ? ` · ${a.kcal} kcal` : ''}`).join(' · ')}</div>` : ''}
+    </div>` : isNative() ? html`<div class="card click" data-health-card style="margin-top:14px">
+      <div class="card-title"><h3>${ic('heart')} ${healthName()} verbinden</h3>${ic('chevron')}</div>
+      <p class="small muted" style="margin:0">Schritte, Schlaf, Gewicht und Workouts deiner Uhr automatisch übernehmen.</p></div>` : ''}
+
     <div class="card" style="margin-top:14px">
       <div class="card-title"><h3>${ic('calendar')} Deine Woche</h3><a class="small" href="#/training">Plan ›</a></div>
       <div class="week">${d.week.map((w) => html`<a class="d ${w.dow === new Date().getDay() - 1 || (new Date().getDay() === 0 && w.dow === 6) ? 'today' : ''}" href="#/training/day/${w.dow}" title="${w.title}">
@@ -102,6 +121,8 @@ export async function render(main) {
     } catch (err) { toast(err.message, 'err'); }
   });
   on(main, 'click', '[data-checkin]', () => checkinSheet(() => render(main)));
+  on(main, 'click', '[data-health-card]', () => healthSheet());
+  current = main;
   on(main, 'click', '[data-insight-apply]', (e, b) => applyInsight(b.dataset.insightApply, () => render(main)));
   on(main, 'click', '[data-insight-dismiss]', async (e, b) => { await api.post(`/insights/${b.dataset.insightDismiss}/dismiss`); b.closest('.insight').remove(); });
 }

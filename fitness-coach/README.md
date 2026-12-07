@@ -30,6 +30,7 @@ Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hi
 | `MAIL_FROM` | `Fitness Coach <no-reply@localhost>` | Absender der E-Mails |
 | `APP_URL` | – | Öffentliche Adresse der App (für Links in E-Mails). Ohne sie werden keine Berichte automatisch verschickt |
 | `REPORT_HOUR` | `7` | Ab dieser Stunde (Serverzeit, Montag) wird der Wochenbericht verschickt |
+| `CORS_ORIGINS` | `capacitor://localhost,https://localhost,http://localhost` | Ursprünge, von denen die native App die API aufrufen darf |
 | `VIDEOS_FILE` | `config/videos.json` | Zuordnung Übungs-ID → Video-URL für alle Nutzer |
 
 Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
@@ -50,6 +51,7 @@ Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regel
 - **Erinnerungen über den Kalender**: Der Trainingsplan steht als Kalender-Abo (iCal) mit Weckern vor jedem Training und einem wöchentlichen Check-in-Termin bereit. Auf iPhone und Android kommen echte System-Erinnerungen, auch wenn die App geschlossen ist, und Planänderungen werden automatisch übernommen. Der Link ist geheim und lässt sich widerrufen.
 - **Tracker-Schnelleintrag**: „Zuletzt gegessen“ trägt ein Lebensmittel mit einem Tipp und der zuletzt verwendeten Menge ein.
 - **KI-Analysen**: Kalorien werden bei Gewichtsänderung neu berechnet, bei Plateau bzw. zu schnellem Abnehmen angepasst, dazu Hinweise bei zu wenig Eiweiss, Erholung und Stagnation sowie Meilensteine.
+- **Apple Health, Apple Watch & Health Connect** (in der iPhone- und Android-App): Gewicht, Körperfett, Schritte, aktive Kalorien, Schlaf, Ruhepuls und Workouts der Uhr werden automatisch übernommen. Gewicht und Wasser werden zurückgeschrieben. Mit Dashboard-Karte „Aktivität“, Verlauf im Profil und Auswertung im Wochenrückblick.
 - **Konto**: Registrierung und Login (scrypt-Hashes, Token-Sessions), Passwort ändern, Datenexport (JSON), Konto löschen. Die Daten liegen auf dem Server, deshalb sind sie auf allen Geräten synchron.
 
 ## Architektur
@@ -64,6 +66,7 @@ server/
   openfoodfacts.js    Barcode/Online-Suche mit Cache
   videos.js           Übungsvideos (Admin-Datei + eigene Links)
   mailer.js           E-Mail-Versand (SMTP über nodemailer)
+  health.js           Import aus Apple Health / Health Connect
   reports.js          Wochenbericht: Zeitplan, Versand, Abmeldung
   data/               Übungen, Lebensmittel, Rezepte
   engine/
@@ -75,22 +78,28 @@ server/
     calendar.js       iCal-Export (Training & Check-in mit Erinnerungen)
     coach.js          Chat (Claude API mit regelbasiertem Fallback)
 public/               Vanilla-JS-Frontend (ES-Module, keine Build-Tools), PWA
+native/               iOS-/Android-App (Capacitor) mit Health-Anbindung
 test/                 node:test
 ```
 
 Das Projekt ist modular aufgebaut. Übungen, Rezepte und Lebensmittel sind reine Datenmodule und lassen sich leicht erweitern. Übungsvideos werden ohne Code-Änderung in `config/videos.json` hinterlegt, z. B. `{"bankdruecken": "https://www.youtube.com/watch?v=…"}`. Die Datei wird bei Änderungen automatisch neu eingelesen, ungültige Links werden mit einer Warnung ignoriert. Schlüssel mit `_` am Anfang gelten als Kommentar. Die Übungs-IDs stehen in `server/data/exercises.js`.
 
-## Apple Health, Apple Watch, Google Fit
+## App für iPhone und Android
 
-Für den Import von Gewicht und Körperfett gibt es eine Schnittstelle:
+Im Ordner `native/` liegt die native Hülle (Capacitor) mit Apple-Health- und Health-Connect-Anbindung, App-Icons und Splash-Screen. Bauen, Signieren und Veröffentlichen sind in [`native/README.md`](native/README.md) beschrieben.
+
+Ohne App lassen sich Werte auch über die Schnittstelle importieren, z. B. mit einer iOS-Kurzbefehle-Automation. Wiederholte Importe erzeugen keine Duplikate:
 
 ```
 POST /api/integrations/health
 Authorization: Bearer <Token>
-{"source":"apple_health","samples":[{"date":"2026-01-15","weight":78.4,"body_fat":18.2}]}
+{"source":"apple_health",
+ "samples":[{"date":"2026-01-15","weight":78.4,"body_fat":18.2}],
+ "daily":[{"date":"2026-01-15","steps":9400,"active_kcal":480,"sleep_hours":7.2,"resting_hr":58}],
+ "workouts":[{"id":"…","type":"running","start":"2026-01-15T06:30:00Z","duration_min":32,"kcal":350,"distance_km":5.2}]}
 ```
 
-Auf dem iPhone lässt sich das ohne eigene App über eine Kurzbefehle-Automation nutzen (Health-Werte abrufen, dann „Inhalte von URL abrufen“). Eine native Hülle (z. B. Capacitor) mit HealthKit- und Watch-Anbindung ist der nächste Ausbauschritt.
+Die Datenschutzerklärung liegt unter `/privacypolicy.html` (vor der Veröffentlichung die Betreiberangaben ergänzen).
 
 ## Hinweis
 
