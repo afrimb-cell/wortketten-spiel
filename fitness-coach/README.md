@@ -35,6 +35,21 @@ Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hi
 
 Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
 
+## Online stellen
+
+**Render (am einfachsten):** Auf render.com mit GitHub anmelden, dann *New → Blueprint* und dieses Repository samt Branch wählen. Die Datei `render.yaml` im Hauptordner richtet alles ein. Nach wenigen Minuten ist die App unter `https://fitness-coach-….onrender.com` erreichbar, mit HTTPS (Barcode-Scanner, Installation auf dem Handy).
+
+- Im Gratis-Plan schläft die App nach 15 Minuten ohne Nutzung ein (der erste Aufruf dauert dann rund 30 s), und **die Daten gehen bei jedem Neustart verloren**. Zum Ausprobieren reicht das.
+- Für dauerhafte Daten den Plan „Starter“ mit Disk wählen (Anleitung als Kommentar in `render.yaml`).
+- `ANTHROPIC_API_KEY` ist optional und wird beim Einrichten abgefragt. Für den Wochenbericht zusätzlich `SMTP_URL` und `MAIL_FROM` setzen. Die öffentliche Adresse erkennt die App bei Render automatisch.
+
+**Andere Hoster / eigener Server:** Das `Dockerfile` baut einen Container (Daten im Volume `/data`):
+
+```bash
+docker build -t fitness-coach .
+docker run -p 3000:3000 -v fitness-daten:/data -e APP_URL=https://deine-adresse fitness-coach
+```
+
 ## Funktionen
 
 - **Onboarding-Fragebogen**: Alter, Geschlecht, Grösse, Gewicht, Wunschgewicht, Körperfett, Ziel, Level, Beruf/Alltagsbewegung, Trainingstage und Dauer, Studio/Zuhause mit Geräten, Verletzungen, Ernährungsform, Allergien und Abneigungen.

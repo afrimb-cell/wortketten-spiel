@@ -625,7 +625,7 @@ ${form ? '<form method="post"><button style="background:#22c55e;color:#06210f;bo
   /* ---------------- Wochenrückblick ---------------- */
   /* ---------------- Wochenbericht per E-Mail ---------------- */
   const lastTest = new Map();
-  const reportBase = (req) => appUrl || process.env.APP_URL || baseUrl(req);
+  const reportBase = (req) => appUrl || process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || baseUrl(req);
   r.get('/report/email', (req, res) => res.json({ ...reports.status(req.user.id), email: req.user.email }));
   r.put('/report/email', (req, res) => res.json({ ...reports.setEnabled(req.user.id, !!req.body?.enabled), email: req.user.email }));
   r.get('/report/email/preview', (req, res) => {

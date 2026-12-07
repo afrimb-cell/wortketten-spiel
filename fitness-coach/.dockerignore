@@ -1,0 +1,6 @@
+node_modules
+data
+native
+test
+*.db
+.env

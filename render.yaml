@@ -1,0 +1,22 @@
+# Render-Blueprint: https://render.com → New → Blueprint → dieses Repository wählen
+services:
+  - type: web
+    name: fitness-coach
+    runtime: node
+    rootDir: fitness-coach
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/meta
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+    # Im Gratis-Plan gehen die Daten beim Neustart verloren. Für dauerhafte Daten
+    # plan: starter wählen und die folgenden Zeilen aktivieren:
+    # disk:
+    #   name: daten
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # (dazu unter envVars: - key: DB_FILE / value: /var/data/fitness.db)

@@ -7,7 +7,7 @@ import { isoDate } from './engine/training.js';
 
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDate(d); };
 
-export function createReports(db, svc, mailer, { appUrl = process.env.APP_URL || '', sendHour = Number(process.env.REPORT_HOUR ?? 7) } = {}) {
+export function createReports(db, svc, mailer, { appUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '', sendHour = Number(process.env.REPORT_HOUR ?? 7) } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS report_tokens (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
