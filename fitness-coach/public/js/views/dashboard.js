@@ -1,5 +1,5 @@
 // Dashboard: Tagesübersicht
-import { api } from '../api.js';
+import { api, offline } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on } from '../ui.js';
 import { ring, macroBlock, lineChart } from '../charts.js';
 import { insightCard, applyInsight } from './insights.js';
@@ -17,6 +17,9 @@ export async function render(main) {
   const day = d.today.day;
   const trainingToday = day && (day.type !== 'rest' || day.moved);
   const kcalLeft = Math.round(t.kcal - n.kcal);
+  // Offline gespeichertes Training von heute zählt schon als erledigt
+  const queuedToday = offline.outbox().some((x) => x.owner === offline.owner && x.body.date === d.today.date);
+  if (queuedToday) d.today.workoutDone = true;
   const weightDelta = d.currentWeight != null && d.startWeight != null ? d.currentWeight - d.startWeight : 0;
 
   mount(main, html`
@@ -26,7 +29,7 @@ export async function render(main) {
       <div class="grow"><b>Dein Wochenrückblick ist da</b><div class="tiny muted">${d.lastWeek.headline} · Score der letzten Woche</div></div>${ic('chevron')}</a>` : ''}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
       <div class="card ${trainingToday && !d.today.workoutDone ? 'accent' : ''}">
-        <div class="card-title"><h3>${ic('dumbbell')} Heute</h3>${d.today.workoutDone ? raw('<span class="badge green">Erledigt ✓</span>') : ''}</div>
+        <div class="card-title"><h3>${ic('dumbbell')} Heute</h3>${d.today.workoutDone ? raw(`<span class="badge green">${queuedToday ? 'Erledigt · wird synchronisiert' : 'Erledigt ✓'}</span>`) : ''}</div>
         ${trainingToday ? html`
           <h2 style="margin-bottom:4px">${day.moved ? day.moved.title : day.title}</h2>
           <p class="muted small">${day.moved ? html`Verschoben vom ${['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][day.moved.fromDow]} · ` : ''}${day.exercises ? `${day.exercises.length} Übungen · ca. ${day.estMinutes} Min.` : ''}</p>

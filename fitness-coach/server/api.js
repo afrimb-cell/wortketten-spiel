@@ -289,11 +289,17 @@ export function createApi(db) {
     const date = DATE_RE.test(b.date) ? b.date : svc.today();
     const exercises = Array.isArray(b.exercises) ? b.exercises.slice(0, 40) : [];
     if (!exercises.length) throw bad('Keine Übungen erfasst');
+    // Idempotent: offline gespeicherte Trainings können mehrfach gesendet werden, ohne doppelt zu zählen
+    const clientId = /^[\w-]{8,64}$/.test(b.client_id || '') ? b.client_id : null;
+    if (clientId) {
+      const ex = db.prepare('SELECT id, volume FROM workouts WHERE user_id = ? AND client_id = ?').get(userId, clientId);
+      if (ex) return res.status(200).json({ id: ex.id, volume: Math.round(ex.volume || 0), insights: [], duplicate: true });
+    }
     let volume = 0;
     const id = tx(db, () => {
-      const info = db.prepare(`INSERT INTO workouts (user_id, plan_id, day_key, title, date, started_at, finished_at, duration_min, rating, notes, data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, num(b.planId, 0, 1e12), str(b.day_key, 60) || null, str(b.title, 120) || 'Training', date,
-        str(b.started_at, 40) || null, str(b.finished_at, 40) || new Date().toISOString(), num(b.duration_min, 0, 600), num(b.rating, 1, 5), str(b.notes, 1000), '{}');
+      const info = db.prepare(`INSERT INTO workouts (user_id, plan_id, day_key, title, date, started_at, finished_at, duration_min, rating, notes, data, client_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, num(b.planId, 0, 1e12), str(b.day_key, 60) || null, str(b.title, 120) || 'Training', date,
+        str(b.started_at, 40) || null, str(b.finished_at, 40) || new Date().toISOString(), num(b.duration_min, 0, 600), num(b.rating, 1, 5), str(b.notes, 1000), '{}', clientId);
       const wid = Number(info.lastInsertRowid);
       const ins = db.prepare(`INSERT INTO set_logs (workout_id, user_id, exercise_id, set_no, weight, reps, target_reps, target_weight, duration_s, completed, date)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);

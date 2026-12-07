@@ -286,3 +286,10 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0
 .card-title h3 svg.i { color: var(--accent); }
 .nav a svg.i { width: 23px; height: 23px; }
 .icon-btn svg.i { width: 20px; height: 20px; }
+
+/* Offline-Hinweis */
+.net-banner { position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + var(--safe-b) + 10px); max-width: min(92vw, 560px);
+  background: #2b2412; color: #fcd34d; border: 1px solid rgba(245, 158, 11, .45); border-radius: 12px; padding: 8px 14px; font-size: .82rem; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.net-banner { pointer-events: none; text-align: center; }
+@media (min-width: 900px) { .net-banner { bottom: 16px; } }
+body:has(.live) .net-banner { bottom: calc(var(--safe-b) + 92px); }

@@ -1,5 +1,5 @@
 // Live-Training: Trainer-Modus mit Sätzen, Gewichten, Pausentimer und Speicherung
-import { api } from '../api.js';
+import { api, newClientId } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, sheet, on, repsLabel, confirmDialog, beep, vibrate, today, esc } from '../ui.js';
 import { exerciseFigure, figureThumb, videoEmbed } from '../figure.js';
 
@@ -275,15 +275,17 @@ export async function render(main, dow) {
       })),
     })).filter((e) => e.sets.length);
     if (!exercises.length) { toast('Bitte mindestens einen Satz abhaken.', 'err'); b.disabled = false; b.textContent = 'Training speichern'; return; }
+    s.clientId ||= newClientId(); save(); // gleiche ID bei erneutem Senden → kein Duplikat
     try {
       const r = await api.post('/workouts', {
-        day_key: day.key, title: day.title, date: today(), planId: data.planId, started_at: s.startedAt, finished_at: new Date().toISOString(),
+        client_id: s.clientId, day_key: day.key, title: day.title, date: today(), planId: data.planId, started_at: s.startedAt, finished_at: new Date().toISOString(),
         duration_min: Math.max(1, Math.round((Date.now() - new Date(s.startedAt).getTime()) / 60000)), rating: s.rating || null, notes: s.notes || '', exercises,
       });
       localStorage.removeItem(STORE);
       close();
       const goals = (r.insights || []).filter((i) => i.type === 'goal');
-      toast(goals.length ? goals[0].message : 'Training gespeichert 💪', 'ok', 4000);
+      if (r.queued) toast('📡 Offline gespeichert – wird automatisch hochgeladen, sobald du wieder Netz hast.', 'ok', 5000);
+      else toast(goals.length ? goals[0].message : 'Training gespeichert 💪', 'ok', 4000);
       location.hash = '#/dashboard';
     } catch (err) {
       toast(err.message, 'err'); b.disabled = false; b.textContent = 'Training speichern';

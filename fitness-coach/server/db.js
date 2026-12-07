@@ -166,7 +166,15 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+// Einfache Migrationen für bestehende Datenbanken (neue Spalten)
+function migrate(db) {
+  const has = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  if (!has('workouts', 'client_id')) db.exec('ALTER TABLE workouts ADD COLUMN client_id TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS workouts_client ON workouts(user_id, client_id) WHERE client_id IS NOT NULL');
 }
 
 // Kleine Helfer

@@ -67,6 +67,15 @@ test('Training speichern und Progression', async () => {
   const sets = Array.from({ length: ex.sets }, () => ({ weight: ex.suggestion.weight ?? null, reps: ex.repsMax, completed: true }));
   const w = await call('/workouts', { method: 'POST', body: { day_key: day.key, title: day.title, duration_min: 40, exercises: [{ exerciseId: ex.exerciseId, sets }] } });
   assert.equal(w.status, 201, JSON.stringify(w.data));
+  // Erneutes Senden mit gleicher client_id (Offline-Synchronisation) erzeugt kein Duplikat
+  const body = { client_id: 'test-client-0001', day_key: day.key, title: day.title, duration_min: 30, exercises: [{ exerciseId: ex.exerciseId, sets }] };
+  const a = await call('/workouts', { method: 'POST', body, date: '2026-01-01' });
+  const b = await call('/workouts', { method: 'POST', body });
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 200);
+  assert.equal(b.data.duplicate, true);
+  assert.equal(b.data.id, a.data.id);
+  await call(`/workouts/${a.data.id}`, { method: 'DELETE' });
   const det = await call(`/exercises/${ex.exerciseId}`);
   assert.equal(det.data.history.length, 1);
   assert.match(det.data.recommendation.message || '', /.+/);

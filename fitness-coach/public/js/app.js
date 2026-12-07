@@ -1,6 +1,6 @@
 // App-Shell, Routing und Sitzungsverwaltung
-import { api, auth } from './api.js';
-import { icon, esc } from './ui.js';
+import { api, auth, offline, flushOutbox } from './api.js';
+import { icon, esc, toast } from './ui.js';
 
 export const ctx = { user: null, meta: null, ai: false };
 
@@ -43,10 +43,52 @@ function shell() {
   return document.querySelector('.main');
 }
 
+// Verbindungs-Banner & Synchronisation offline gespeicherter Trainings
+function netBanner(show) {
+  let el = document.querySelector('.net-banner');
+  if (!show) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'net-banner'; el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  const n = offline.pending();
+  el.textContent = `Offline – du siehst gespeicherte Daten.${n ? ` ${n} Training${n > 1 ? 's' : ''} wird synchronisiert, sobald du wieder online bist.` : ''}`;
+}
+async function sync() {
+  if (!offline.pending()) return;
+  const sent = await flushOutbox();
+  if (sent) {
+    toast(sent > 1 ? `☁️ ${sent} offline gespeicherte Trainings synchronisiert` : '☁️ Offline gespeichertes Training synchronisiert', 'ok', 3500);
+    if (!document.querySelector('.live')) route();
+  }
+}
+window.addEventListener('fc:offline', (e) => { netBanner(e.detail); if (!e.detail) sync(); });
+window.addEventListener('offline', () => netBanner(true));
+window.addEventListener('fc:outbox', () => { if (document.querySelector('.net-banner')) netBanner(true); });
+window.addEventListener('online', () => { netBanner(false); sync(); });
+
+// Im Hintergrund alles laden, was fürs Training ohne Netz nötig ist
+let prefetched = false;
+async function prefetch() {
+  if (prefetched || !navigator.onLine) return;
+  prefetched = true;
+  try {
+    const { plan } = await api.get('/plan');
+    for (const d of plan.week.filter((x) => x.type !== 'rest')) await api.get(`/workout/prepare?dow=${d.dow}`).catch(() => {});
+    await api.get('/exercises').catch(() => {});
+    await api.get('/mealplan').catch(() => {});
+  } catch { prefetched = false; }
+}
+
 async function route() {
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   if (!auth.token || !ctx.user) return showAuth();
   if (!ctx.hasProfile) return showOnboarding();
+  offline.owner = ctx.user.id;
+  offline.put('/me', { user: ctx.user, hasProfile: ctx.hasProfile, ai: ctx.ai }); // Anmeldestatus für Offline-Start
+  if (offline.pending() && navigator.onLine) sync();
+  setTimeout(prefetch, 2500);
   const [name, ...params] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
   const loader = ROUTES[name] || ROUTES.dashboard;
   // Frisches Element pro Ansicht, damit keine Event-Listener der vorherigen Ansicht übrig bleiben
@@ -91,7 +133,7 @@ async function showOnboarding() {
 export async function logout() {
   try { await api.post('/auth/logout'); } catch { /* ignore */ }
   auth.set(null);
-  ctx.user = null;
+  ctx.user = null; offline.owner = null; prefetched = false;
   app.innerHTML = '';
   route();
 }
@@ -99,13 +141,18 @@ export async function logout() {
 window.addEventListener('fc:logout', () => { ctx.user = null; app.innerHTML = ''; route(); });
 window.addEventListener('hashchange', () => { if (document.querySelector('.shell') || !ctx.user) route(); });
 
+function offlineStart() {
+  app.innerHTML = '<div class="auth"><div class="card empty" style="max-width:420px;margin:15vh auto"><div class="big">📡</div><h2>Keine Verbindung</h2><p class="muted">Öffne die App einmal mit Internet, damit dein Plan für unterwegs gespeichert wird.</p><button class="btn primary" data-retry>Erneut versuchen</button></div></div>';
+  app.querySelector('[data-retry]').addEventListener('click', boot);
+}
+
 async function boot() {
   try { ctx.meta = await api.get('/meta'); ctx.ai = ctx.meta.ai; } catch { ctx.meta = null; }
   if (auth.token) {
     try {
       const me = await api.get('/me');
       ctx.user = me.user; ctx.hasProfile = me.hasProfile; ctx.ai = me.ai;
-    } catch { auth.set(null); }
+    } catch (e) { if (e.status === 401) auth.set(null); else if (!ctx.user) return offlineStart(); }
   }
   route();
 }
