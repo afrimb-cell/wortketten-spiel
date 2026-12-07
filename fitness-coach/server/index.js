@@ -6,7 +6,7 @@ import { createApi } from './api.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export function createApp(db) {
+export function createApp(db, opts = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -19,7 +19,9 @@ export function createApp(db) {
     next();
   });
   app.use(express.json({ limit: '1mb' }));
-  app.use('/api', createApi(db));
+  const api = createApi(db, opts);
+  app.locals.reports = api.reports;
+  app.use('/api', api);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
   const pub = path.join(here, '..', 'public');
   app.use('/vendor/zxing', express.static(path.join(here, '..', 'node_modules', '@zxing', 'library', 'umd'), { maxAge: '7d' }));
@@ -31,5 +33,7 @@ export function createApp(db) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const db = openDb(process.env.DB_FILE || path.join(here, '..', 'data', 'fitness.db'));
   const port = Number(process.env.PORT) || 3000;
-  createApp(db).listen(port, () => console.log(`Fitness Coach läuft auf http://localhost:${port}`));
+  const app = createApp(db);
+  app.listen(port, () => console.log(`Fitness Coach läuft auf http://localhost:${port}`));
+  app.locals.reports.start();
 }

@@ -80,7 +80,7 @@ export function weeklyReview(svc, db, userId, monday, today = svc.today()) {
   const good = [], improve = [], next = [];
   if (workouts.length >= plannedSoFar && plannedSoFar > 0) good.push(plannedSoFar === 1 ? 'Geplantes Training absolviert – top!' : `Alle ${plannedSoFar} geplanten Trainings absolviert – top!`);
   else if (workouts.length) improve.push(`${workouts.length} von ${plannedSoFar} geplanten Trainings absolviert.`);
-  else if (plannedSoFar) improve.push('Diese Woche noch kein Training absolviert.');
+  else if (plannedSoFar) improve.push(complete ? 'Kein Training absolviert.' : 'Diese Woche noch kein Training absolviert.');
   if (prs.length) good.push(`${prs.length} neue Bestleistung${prs.length > 1 ? 'en' : ''}: ${prs.slice(0, 3).map((p) => `${p.name} (+${p.gain} kg)`).join(', ')}.`);
   if (prevVolume && volume > prevVolume * 1.05) good.push(`Trainingsvolumen um ${Math.round((volume / prevVolume - 1) * 100)} % gesteigert.`);
   const tage = (k) => `${k} Tag${k === 1 ? '' : 'en'}`;

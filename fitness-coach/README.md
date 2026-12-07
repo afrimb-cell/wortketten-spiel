@@ -26,6 +26,10 @@ Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hi
 | `COACH_AI` | – | `off` schaltet die KI ab, dann läuft nur der regelbasierte Coach |
 | `OFF_DISABLED` | – | `1` schaltet die Online-Abfrage bei Open Food Facts ab |
 | `OFF_BASE_URL` | `https://world.openfoodfacts.org` | Alternative Open-Food-Facts-Instanz |
+| `SMTP_URL` | – | SMTP-Server für den Wochenbericht, z. B. `smtps://benutzer:passwort@smtp.example.ch:465`. `log` schreibt Mails nur ins Log |
+| `MAIL_FROM` | `Fitness Coach <no-reply@localhost>` | Absender der E-Mails |
+| `APP_URL` | – | Öffentliche Adresse der App (für Links in E-Mails). Ohne sie werden keine Berichte automatisch verschickt |
+| `REPORT_HOUR` | `7` | Ab dieser Stunde (Serverzeit, Montag) wird der Wochenbericht verschickt |
 | `VIDEOS_FILE` | `config/videos.json` | Zuordnung Übungs-ID → Video-URL für alle Nutzer |
 
 Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
@@ -41,6 +45,7 @@ Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regel
 - **Tracker**: Suche in der lokalen Datenbank und bei Open Food Facts, Barcode-Scan (BarcodeDetector bzw. ZXing auf iOS), eigene Lebensmittel, Mahlzeit aus dem Plan übernehmen, Wasser, Makros und Restkalorien.
 - **Fortschritt**: Gewicht, Körperfett, Umfänge, Magermasse, Kalorien und Eiweiss pro Tag, Trainings pro Woche, Kraftentwicklung (geschätztes 1RM), erreichte Ziele, wöchentlicher Check-in.
 - **Wochenrückblick**: Score von 0 bis 100, Bestleistungen, Trainings- und Ernährungsbilanz, Gewichtsverlauf und drei konkrete Vorhaben für die nächste Woche. Zu Wochenbeginn erscheint ein Hinweis auf dem Dashboard, und der Coach beantwortet „Wie lief meine Woche?“.
+- **Wochenbericht per E-Mail**: Wer ihn im Profil aktiviert, bekommt jeden Montag den Rückblick der Vorwoche ins Postfach (HTML und Text, dunkles Design). Mit Vorschau in der App, Testmail und Abmelde-Link (One-Click nach RFC 8058). Der Versand erfolgt pro Woche genau einmal und wird nachgeholt, falls der Server am Montag offline war.
 - **Offline-Modus fürs Studio**: Die App startet auch ohne Netz. Plan, Trainingstage, Übungen und Ernährungsplan werden im Hintergrund vorgeladen. Ohne Verbindung erfasste Trainings, Tagebuch-Einträge (Schnelleintrag „Zuletzt gegessen“, Mahlzeiten aus dem Plan), Wasser und Check-ins landen in einer lokalen Warteschlange. Sie erscheinen sofort in der App und werden automatisch hochgeladen, sobald wieder Netz da ist. Dank `client_id` entsteht dabei kein Duplikat. Bei schlechtem Empfang antwortet der Service Worker nach 3,5 s aus dem Cache.
 - **Erinnerungen über den Kalender**: Der Trainingsplan steht als Kalender-Abo (iCal) mit Weckern vor jedem Training und einem wöchentlichen Check-in-Termin bereit. Auf iPhone und Android kommen echte System-Erinnerungen, auch wenn die App geschlossen ist, und Planänderungen werden automatisch übernommen. Der Link ist geheim und lässt sich widerrufen.
 - **Tracker-Schnelleintrag**: „Zuletzt gegessen“ trägt ein Lebensmittel mit einem Tipp und der zuletzt verwendeten Menge ein.
@@ -58,12 +63,15 @@ server/
   services.js         Datenzugriff
   openfoodfacts.js    Barcode/Online-Suche mit Cache
   videos.js           Übungsvideos (Admin-Datei + eigene Links)
+  mailer.js           E-Mail-Versand (SMTP über nodemailer)
+  reports.js          Wochenbericht: Zeitplan, Versand, Abmeldung
   data/               Übungen, Lebensmittel, Rezepte
   engine/
     training.js       Planerstellung, Progression, Wochenanpassung
     nutrition.js      Bedarf, Makros, Ernährungsplan, Tausch, Einkaufsliste
     insights.js       Analyse-Regeln („KI-Trainer“)
     review.js         Wochenrückblick
+    reportMail.js     Wochenbericht als E-Mail (HTML + Text)
     calendar.js       iCal-Export (Training & Check-in mit Erinnerungen)
     coach.js          Chat (Claude API mit regelbasiertem Fallback)
 public/               Vanilla-JS-Frontend (ES-Module, keine Build-Tools), PWA

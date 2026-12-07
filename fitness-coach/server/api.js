@@ -13,6 +13,8 @@ import { weeklyReview, weekMonday } from './engine/review.js';
 import { buildCalendar, sanitizeReminders } from './engine/calendar.js';
 import { createVideoStore, normalizeVideoUrl, adminVideos } from './videos.js';
 import crypto from 'node:crypto';
+import { createMailer } from './mailer.js';
+import { createReports } from './reports.js';
 import { coachReply, buildContext, aiAvailable, dailyTip } from './engine/coach.js';
 import { lookupBarcode, searchOnline } from './openfoodfacts.js';
 
@@ -67,9 +69,11 @@ export function validateProfile(b) {
 const TRAINING_KEYS = ['goal', 'level', 'days_per_week', 'session_minutes', 'training_days', 'location', 'equipment', 'injuries', 'sex'];
 const NUTRITION_KEYS = ['goal', 'diet', 'allergies', 'dislikes', 'weight', 'height', 'age', 'sex', 'bodyFat', 'job_activity', 'daily_steps', 'days_per_week', 'session_minutes'];
 
-export function createApi(db) {
+export function createApi(db, { mailer = createMailer(), appUrl } = {}) {
   const r = express.Router();
   const svc = createServices(db);
+  const reports = createReports(db, svc, mailer, appUrl !== undefined ? { appUrl } : {});
+  r.reports = reports;
   const videos = createVideoStore(db);
   const auth = authMiddleware(db);
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -116,6 +120,21 @@ export function createApi(db) {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Content-Disposition', 'inline; filename="fitness-coach.ics"');
     res.send(ics);
+  });
+
+  // Wochenbericht abbestellen (Link in der E-Mail). GET zeigt nur eine Bestätigung, damit Mail-Scanner nichts auslösen.
+  const unsubPage = (msg, form) => `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wochenbericht</title></head>
+<body style="margin:0;background:#0b0c0d;color:#f1f3f4;font-family:-apple-system,Segoe UI,Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px">
+<div style="max-width:420px;background:#17191c;border:1px solid #2a2e33;border-radius:16px;padding:24px;text-align:center"><h1 style="font-size:20px;margin:0 0 10px">Wochenbericht per E-Mail</h1><p style="color:#a3a9b0">${msg}</p>
+${form ? '<form method="post"><button style="background:#22c55e;color:#06210f;border:0;border-radius:12px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer">Abbestellen</button></form>' : '<a href="/" style="color:#22c55e">Zur App</a>'}</div></body></html>`;
+  const unsubToken = (req) => (/^[A-Za-z0-9_-]{20,64}$/.test(req.params.token) ? req.params.token : null);
+  r.get('/report/unsubscribe/:token', (req, res) => {
+    const ok = unsubToken(req) && db.prepare('SELECT 1 FROM report_tokens WHERE token = ?').get(req.params.token);
+    res.status(ok ? 200 : 404).type('html').send(ok ? unsubPage('Möchtest du den wöchentlichen Bericht nicht mehr erhalten?', true) : unsubPage('Dieser Link ist ungültig.'));
+  });
+  r.post('/report/unsubscribe/:token', (req, res) => {
+    const ok = unsubToken(req) && reports.unsubscribe(req.params.token);
+    res.status(ok ? 200 : 404).type('html').send(unsubPage(ok ? 'Erledigt – du erhältst keine Wochenberichte mehr. Im Profil kannst du ihn jederzeit wieder aktivieren.' : 'Dieser Link ist ungültig.'));
   });
 
   r.use(auth);
@@ -600,6 +619,29 @@ export function createApi(db) {
   });
 
   /* ---------------- Wochenrückblick ---------------- */
+  /* ---------------- Wochenbericht per E-Mail ---------------- */
+  const lastTest = new Map();
+  const reportBase = (req) => appUrl || process.env.APP_URL || baseUrl(req);
+  r.get('/report/email', (req, res) => res.json({ ...reports.status(req.user.id), email: req.user.email }));
+  r.put('/report/email', (req, res) => res.json({ ...reports.setEnabled(req.user.id, !!req.body?.enabled), email: req.user.email }));
+  r.get('/report/email/preview', (req, res) => {
+    const m = reports.build(req.user.id, reports.lastWeek(), { base: reportBase(req) });
+    res.json({ subject: m.subject, html: m.html, week: m.review.monday });
+  });
+  r.post('/report/email/test', wrap(async (req, res) => {
+    if (!mailer.available()) throw new HttpError(503, 'Der Server hat keinen E-Mail-Versand eingerichtet.');
+    const t = lastTest.get(req.user.id) || 0;
+    if (Date.now() - t < 60_000) throw new HttpError(429, 'Bitte warte eine Minute, bevor du erneut eine Testmail schickst.');
+    lastTest.set(req.user.id, Date.now());
+    try {
+      const m = await reports.sendFor(req.user.id, reports.lastWeek(), { base: reportBase(req) });
+      res.json({ ok: true, to: m.user.email });
+    } catch (e) {
+      console.error('[wochenbericht] Testmail:', e.message);
+      throw new HttpError(502, 'Die E-Mail konnte nicht verschickt werden. Bitte später erneut versuchen.');
+    }
+  }));
+
   r.get('/review', (req, res) => {
     let monday = DATE_RE.test(req.query.week) ? weekMonday(new Date(req.query.week + 'T12:00:00')) : weekMonday(new Date(svc.today() + 'T12:00:00'));
     if (monday > svc.today()) monday = weekMonday(new Date(svc.today() + 'T12:00:00'));
