@@ -3,6 +3,7 @@ import { api, auth } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on, sheet, confirmDialog } from '../ui.js';
 import { STEPS, bindForm, missing, GOAL_OPTS, LEVEL_OPTS, JOB_OPTS, DIET_OPTS, DAY_SHORT } from './profileForm.js';
 import { logout } from '../app.js';
+import { remindersSheet } from './reminders.js';
 
 const label = (opts, v) => opts.find((o) => String(o[0]) === String(v))?.[2] ?? '–';
 
@@ -51,6 +52,7 @@ export async function render(main, params, ctx) {
 
     <h2 style="margin-top:22px">Konto & Daten</h2>
     <div class="card"><div class="list">
+      <div class="list-item" data-reminders style="cursor:pointer"><div class="grow"><b>Erinnerungen & Kalender</b><div class="tiny muted">Trainings und Check-in im Handy-Kalender mit Wecker</div></div>${ic('calendar')}</div>
       <div class="list-item" data-pw style="cursor:pointer"><div class="grow"><b>Passwort ändern</b><div class="tiny muted">Meldet alle anderen Geräte ab</div></div>${ic('chevron')}</div>
       <div class="list-item" data-export style="cursor:pointer"><div class="grow"><b>Daten exportieren</b><div class="tiny muted">Alle deine Daten als JSON-Datei</div></div>${ic('download')}</div>
       <div class="list-item" data-health style="cursor:pointer"><div class="grow"><b>Apple Health / Watch & Google Fit</b><div class="tiny muted">Schnittstelle für Gewicht & Körperfett</div></div>${ic('chevron')}</div>
@@ -63,6 +65,7 @@ export async function render(main, params, ctx) {
   on(main, 'click', '[data-edit]', (e, el) => openEdit(el.dataset.edit));
   on(main, 'keydown', '[data-edit]', (e, el) => { if (e.key === 'Enter') openEdit(el.dataset.edit); });
   on(main, 'click', '[data-pw]', passwordSheet);
+  on(main, 'click', '[data-reminders]', remindersSheet);
   on(main, 'click', '[data-export]', exportData);
   on(main, 'click', '[data-health]', healthSheet);
   on(main, 'click', '[data-logout]', async () => { if (await confirmDialog('Abmelden?', 'Du kannst dich jederzeit wieder anmelden.', 'Abmelden')) logout(); });

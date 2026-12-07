@@ -73,6 +73,29 @@ test('Training speichern und Progression', async () => {
   assert.ok(det.data.history[0].best === null || det.data.history[0].best > 0);
 });
 
+test('Erinnerungen und Kalender-Abo', async () => {
+  const r0 = await call('/reminders');
+  assert.equal(r0.data.calendarUrl, null);
+  const r1 = await call('/reminders', { method: 'PUT', body: { trainingTime: '07:30', alarmMinutes: 15, checkinDow: 0, checkinTime: '25:00' } });
+  assert.equal(r1.data.settings.trainingTime, '07:30');
+  assert.equal(r1.data.settings.checkinTime, '08:00'); // ungültig → Standard
+  const tok = await call('/calendar/token', { method: 'POST' });
+  const url = tok.data.calendarUrl;
+  assert.match(url, /\/api\/calendar\/[\w-]+\.ics$/);
+  const res = await fetch(url.replace(/^https?:\/\/[^/]+/, base.replace(/\/api$/, '')));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/calendar/);
+  const ics = await res.text();
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 4); // 3 Trainings + Check-in
+  assert.match(ics, /DTSTART:\d{8}T073000/);
+  assert.match(ics, /TRIGGER:-PT15M/);
+  assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=/);
+  assert.ok(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), 'Zeilen gefaltet');
+  // Widerrufen
+  await call('/calendar/token', { method: 'DELETE' });
+  assert.equal((await fetch(url.replace(/^https?:\/\/[^/]+/, base.replace(/\/api$/, '')))).status, 404);
+});
+
 test('Wochenrückblick', async () => {
   const r = await call('/review');
   assert.equal(r.status, 200);

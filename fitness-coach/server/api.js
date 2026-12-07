@@ -10,6 +10,8 @@ import { calcTargets, generateMealPlan, swapIngredient, swapRecipe, shoppingList
 import { generatePlan, weekSchedule, progressionSuggestion, alternativesFor, replaceExerciseInPlan, isoDate, exerciseAllowed, e1rm, DAY_NAMES } from './engine/training.js';
 import { analyze } from './engine/insights.js';
 import { weeklyReview, weekMonday } from './engine/review.js';
+import { buildCalendar, sanitizeReminders } from './engine/calendar.js';
+import crypto from 'node:crypto';
 import { coachReply, buildContext, aiAvailable, dailyTip } from './engine/coach.js';
 import { lookupBarcode, searchOnline } from './openfoodfacts.js';
 
@@ -95,6 +97,20 @@ export function createApi(db) {
       categories: CATEGORIES, equipment: EQUIPMENT, allergens: ALLERGENS, injuries: INJURIES, goals: GOALS,
       levels: LEVEL_NAMES, meals: MEAL_NAMES, groups: GROUP_NAMES, dayNames: DAY_NAMES, ai: aiAvailable(),
     });
+  });
+
+  // Kalender-Abo (öffentlich über geheimen, widerrufbaren Link – Kalender-Apps können keine Header senden)
+  const baseUrl = (req) => `${req.protocol}://${req.get('host')}`;
+  const getSettings = (userId) => parse(db.prepare('SELECT data FROM user_settings WHERE user_id = ?').get(userId)?.data, {});
+  r.get('/calendar/:file', (req, res) => {
+    const m = /^([A-Za-z0-9_-]{20,64})\.ics$/.exec(req.params.file);
+    const row = m && db.prepare('SELECT user_id FROM calendar_tokens WHERE token = ?').get(m[1]);
+    if (!row) return res.status(404).json({ error: 'Kalender nicht gefunden' });
+    const ics = buildCalendar(svc.getActivePlan(row.user_id), getSettings(row.user_id).reminders, { userId: row.user_id, baseUrl: baseUrl(req) });
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Content-Disposition', 'inline; filename="fitness-coach.ics"');
+    res.send(ics);
   });
 
   r.use(auth);
@@ -520,6 +536,34 @@ export function createApi(db) {
   r.delete('/checkins/:id', (req, res) => {
     db.prepare('DELETE FROM checkins WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
     res.json({ ok: true });
+  });
+
+  /* ---------------- Erinnerungen & Kalender ---------------- */
+  const calendarUrl = (req, userId) => {
+    const row = db.prepare('SELECT token FROM calendar_tokens WHERE user_id = ?').get(userId);
+    return row ? `${baseUrl(req)}/api/calendar/${row.token}.ics` : null;
+  };
+  r.get('/reminders', (req, res) => {
+    res.json({ settings: sanitizeReminders(getSettings(req.user.id).reminders), calendarUrl: calendarUrl(req, req.user.id) });
+  });
+  r.put('/reminders', (req, res) => {
+    const data = { ...getSettings(req.user.id), reminders: sanitizeReminders(req.body || {}) };
+    db.prepare('INSERT INTO user_settings (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data').run(req.user.id, JSON.stringify(data));
+    res.json({ settings: data.reminders, calendarUrl: calendarUrl(req, req.user.id) });
+  });
+  r.post('/calendar/token', (req, res) => {
+    const token = crypto.randomBytes(24).toString('base64url');
+    db.prepare('INSERT INTO calendar_tokens (user_id, token) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, created_at = datetime(\'now\')').run(req.user.id, token);
+    res.status(201).json({ calendarUrl: calendarUrl(req, req.user.id) });
+  });
+  r.delete('/calendar/token', (req, res) => {
+    db.prepare('DELETE FROM calendar_tokens WHERE user_id = ?').run(req.user.id);
+    res.json({ ok: true });
+  });
+  r.get('/calendar.ics', (req, res) => {
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="fitness-coach.ics"');
+    res.send(buildCalendar(svc.getActivePlan(req.user.id), getSettings(req.user.id).reminders, { userId: req.user.id, baseUrl: baseUrl(req) }));
   });
 
   /* ---------------- Wochenrückblick ---------------- */

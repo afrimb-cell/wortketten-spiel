@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on, repsLabel, confirmDialog } from '../ui.js';
 import { figureThumb } from '../figure.js';
 import { showExercise } from './exercises.js';
+import { remindersSheet } from './reminders.js';
 
 const STATUS = {
   done: ['green', 'Erledigt'], missed: ['warn', 'Verpasst'], moved: ['info', 'Verschoben'], merged: ['info', 'Zusammengelegt'],
@@ -26,7 +27,8 @@ async function renderWeek(main) {
   const history = await api.get('/workouts?limit=8').catch(() => []);
   mount(main, html`
     <div class="page-head"><div><div class="eyebrow">Mein Training</div><h1>${plan.split}</h1></div>
-      <button class="icon-btn" data-regen title="Plan neu erstellen" aria-label="Plan neu erstellen">${ic('refresh')}</button></div>
+      <div class="row" style="gap:8px"><button class="icon-btn" data-cal title="In den Kalender übernehmen" aria-label="Erinnerungen und Kalender">${ic('calendar')}</button>
+      <button class="icon-btn" data-regen title="Plan neu erstellen" aria-label="Plan neu erstellen">${ic('refresh')}</button></div></div>
     <p class="muted small">${plan.reason} · erstellt am ${fmt.date(plan.createdAt.slice(0, 10))}</p>
     ${schedule.adjustments.length ? html`<div class="card" style="border-color:rgba(56,189,248,.35);margin-bottom:14px"><b>${ic('sparkle')} KI-Anpassung diese Woche</b>
       <ul class="bullets small" style="margin-top:8px">${schedule.adjustments.map((a) => html`<li>${a.type === 'moved' ? `„${a.title}“ von ${a.from} auf ${a.to} verschoben` : a.type === 'merged' ? `„${a.title}“ (${a.from}) – Übungen am ${a.to} ergänzt: ${a.exercises.join(', ')}` : `„${a.title}“ (${a.from}): ${a.text}`}</li>`)}</ul></div>` : ''}
@@ -41,6 +43,7 @@ async function renderWeek(main) {
     toast('Neuer Trainingsplan erstellt');
     renderWeek(main);
   });
+  on(main, 'click', '[data-cal]', remindersSheet);
   on(main, 'click', '[data-workout]', (e, el) => workoutSheet(el.dataset.workout, () => renderWeek(main)));
 }
 
