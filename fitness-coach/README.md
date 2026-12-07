@@ -35,6 +35,14 @@ Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hi
 
 Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
 
+## Demo ohne Server
+
+`demo/` baut eine Version, die komplett im Browser läuft: Die echte Server-Logik (`server/api.js`) wird mit kleinen Ersatzmodulen für Express, SQLite (sql.js) und Krypto gebündelt, und Beispieldaten von vier Wochen werden angelegt. Die Daten bleiben im Browser. Kamera, E-Mail, Online-Lebensmittelsuche und der KI-Modus sind dort nicht verfügbar.
+
+```bash
+cd demo && npm install && npm run build   # Ergebnis in demo/dist/
+```
+
 ## Online stellen
 
 **Render (am einfachsten):** Auf render.com mit GitHub anmelden, dann *New → Blueprint* und dieses Repository samt Branch wählen. Die Datei `render.yaml` im Hauptordner richtet alles ein. Nach wenigen Minuten ist die App unter `https://fitness-coach-….onrender.com` erreichbar, mit HTTPS (Barcode-Scanner, Installation auf dem Handy).
