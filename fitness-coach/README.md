@@ -39,6 +39,8 @@ Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regel
 - **Ernährung**: Grund- und Gesamtumsatz (Mifflin-St Jeor bzw. Katch-McArdle), Zielkalorien und Makros. Wochenplan mit Rezepten (Birchermüesli, Älplermagronen, Zürcher Geschnetzeltes …), Mengen auf dein Ziel skaliert, Lebensmittel und Rezepte tauschbar, vegetarisch, vegan, pescetarisch und Allergien berücksichtigt, Einkaufsliste.
 - **Tracker**: Suche in der lokalen Datenbank und bei Open Food Facts, Barcode-Scan (BarcodeDetector bzw. ZXing auf iOS), eigene Lebensmittel, Mahlzeit aus dem Plan übernehmen, Wasser, Makros und Restkalorien.
 - **Fortschritt**: Gewicht, Körperfett, Umfänge, Magermasse, Kalorien und Eiweiss pro Tag, Trainings pro Woche, Kraftentwicklung (geschätztes 1RM), erreichte Ziele, wöchentlicher Check-in.
+- **Wochenrückblick**: Score von 0 bis 100, Bestleistungen, Trainings- und Ernährungsbilanz, Gewichtsverlauf und drei konkrete Vorhaben für die nächste Woche. Zu Wochenbeginn erscheint ein Hinweis auf dem Dashboard, und der Coach beantwortet „Wie lief meine Woche?“.
+- **Tracker-Schnelleintrag**: „Zuletzt gegessen“ trägt ein Lebensmittel mit einem Tipp und der zuletzt verwendeten Menge ein.
 - **KI-Analysen**: Kalorien werden bei Gewichtsänderung neu berechnet, bei Plateau bzw. zu schnellem Abnehmen angepasst, dazu Hinweise bei zu wenig Eiweiss, Erholung und Stagnation sowie Meilensteine.
 - **Konto**: Registrierung und Login (scrypt-Hashes, Token-Sessions), Passwort ändern, Datenexport (JSON), Konto löschen. Die Daten liegen auf dem Server, deshalb sind sie auf allen Geräten synchron.
 
@@ -57,6 +59,7 @@ server/
     training.js       Planerstellung, Progression, Wochenanpassung
     nutrition.js      Bedarf, Makros, Ernährungsplan, Tausch, Einkaufsliste
     insights.js       Analyse-Regeln („KI-Trainer“)
+    review.js         Wochenrückblick
     coach.js          Chat (Claude API mit regelbasiertem Fallback)
 public/               Vanilla-JS-Frontend (ES-Module, keine Build-Tools), PWA
 test/                 node:test
