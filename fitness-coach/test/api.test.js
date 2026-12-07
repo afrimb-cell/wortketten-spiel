@@ -93,6 +93,20 @@ test('Training speichern und Progression', async () => {
   assert.ok(det.data.history[0].best === null || det.data.history[0].best > 0);
 });
 
+test('Eigenes Übungsvideo', async () => {
+  const bad = await call('/exercises/kniebeuge_lh/video', { method: 'PUT', body: { url: 'https://evil.example/x' } });
+  assert.equal(bad.status, 400);
+  const ok = await call('/exercises/kniebeuge_lh/video', { method: 'PUT', body: { url: 'https://youtu.be/abcDEF12345' } });
+  assert.equal(ok.data.video, 'https://www.youtube.com/watch?v=abcDEF12345');
+  const det = await call('/exercises/kniebeuge_lh');
+  assert.equal(det.data.videoSource, 'user');
+  const list = await call('/exercises');
+  assert.equal(list.data.find((e) => e.id === 'kniebeuge_lh').hasVideo, true);
+  const del = await call('/exercises/kniebeuge_lh/video', { method: 'PUT', body: { url: '' } });
+  assert.equal(del.data.video, null);
+  assert.equal((await call('/exercises/gibtsnicht/video', { method: 'PUT', body: { url: 'https://youtu.be/abcDEF12345' } })).status, 404);
+});
+
 test('Erinnerungen und Kalender-Abo', async () => {
   const r0 = await call('/reminders');
   assert.equal(r0.data.calendarUrl, null);

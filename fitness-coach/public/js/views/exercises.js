@@ -30,7 +30,7 @@ export async function render(main, params) {
     grid.innerHTML = list.length ? list.map((e) => String(html`<div class="ex-card ${e.suitable ? '' : 'unsuitable'}" data-id="${e.id}" role="button" tabindex="0">
       <div class="thumb">${raw(figureThumb(e.anim, e.prop))}</div>
       <div class="body"><div class="name">${e.name}</div><div class="tiny muted" style="margin-top:3px">${e.primary.join(', ')}</div>
-        <div class="row" style="gap:6px;margin-top:6px"><span class="badge">${CAT_NAMES[e.cat]}</span><span class="badge">${LEVELS[e.level]}</span></div></div></div>`)).join('')
+        <div class="row" style="gap:6px;margin-top:6px"><span class="badge">${CAT_NAMES[e.cat]}</span><span class="badge">${LEVELS[e.level]}</span>${e.hasVideo ? raw('<span class="badge info" title="Video verfügbar">🎬</span>') : ''}</div></div></div>`)).join('')
       : '<div class="card empty" style="grid-column:1/-1">Keine passenden Übungen gefunden.</div>';
   };
   draw();
@@ -47,8 +47,10 @@ function detailHtml(e) {
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start">
       <div>
         <div class="figure-wrap" id="fig"></div>
-        <div class="row" style="margin-top:8px;gap:8px"><button class="btn sm" data-toggle-anim>${ic('pause')} Pause</button>
-          ${e.video ? html`<button class="btn sm" data-video>${ic('video')} Video</button>` : html`<span class="tiny muted">Animierte Demo · Video kann ergänzt werden</span>`}</div>
+        <div class="row wrap" style="margin-top:8px;gap:8px"><button class="btn sm" data-toggle-anim>${ic('pause')} Pause</button>
+          ${e.video ? html`<button class="btn sm primary" data-video>${ic('video')} Video ansehen</button>` : ''}
+          <button class="btn sm ghost" data-video-edit>${ic(e.videoSource === 'user' ? 'edit' : 'plus')} ${e.videoSource === 'user' ? 'Mein Video ändern' : 'Eigenes Video verlinken'}</button></div>
+        ${e.video ? html`<p class="tiny muted" style="margin:6px 0 0">${e.videoSource === 'user' ? 'Dein verlinktes Video' : 'Empfohlenes Video'}</p>` : html`<p class="tiny muted" style="margin:6px 0 0">Animierte Demo. Du kannst ein Video (YouTube, Vimeo, MP4) verlinken – es erscheint dann auch im Live-Training.</p>`}
         <div id="videoBox" style="margin-top:10px"></div>
       </div>
       <div>
@@ -85,6 +87,7 @@ async function detail(el, id, { inSheet = false, onSwap } = {}) {
   const ctl = exerciseFigure(el.querySelector('#fig'), e.anim, e.prop);
   el.querySelector('[data-toggle-anim]').onclick = (ev) => { const p = ctl.toggle(); ev.currentTarget.innerHTML = `${p ? ic('pause') : ic('play')} ${p ? 'Pause' : 'Abspielen'}`; };
   el.querySelector('[data-video]')?.addEventListener('click', () => { el.querySelector('#videoBox').innerHTML = videoEmbed(e.video); });
+  el.querySelector('[data-video-edit]').addEventListener('click', () => videoSheet(e, () => detail(el, id, { inSheet, onSwap })));
   const pts = e.history.filter((h) => h.best).map((h) => ({ x: h.date, y: h.best })).reverse();
   if (pts.length >= 2) lineChart(el.querySelector('#hist'), pts, { unit: 'kg (geschätztes 1RM)', height: 140 });
   el.querySelectorAll('[data-alt]').forEach((a) => a.addEventListener('click', () => {
@@ -92,6 +95,25 @@ async function detail(el, id, { inSheet = false, onSwap } = {}) {
     else location.hash = `#/exercises/${a.dataset.alt}`;
   }));
   el.querySelector('[data-swapplan]')?.addEventListener('click', () => swapInPlan(e, onSwap));
+}
+
+function videoSheet(e, after) {
+  const s = sheet(`Video für ${e.name}`, html`<form id="vf">
+    <p class="small muted">Füge einen Link zu einem Video ein, das die Übung gut zeigt – z. B. ein Tutorial auf YouTube oder Vimeo oder eine eigene Aufnahme (.mp4/.webm über https).</p>
+    <label class="field"><span>Video-Link</span><input name="url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" value="${e.videoSource === 'user' ? e.video : ''}" autocomplete="off"></label>
+    <div class="row" style="gap:8px">${e.videoSource === 'user' ? html`<button class="btn block" type="button" data-remove>${ic('trash')} Entfernen</button>` : ''}<button class="btn primary block" type="submit">Speichern</button></div>
+    <div id="vprev" style="margin-top:12px"></div></form>`);
+  const input = s.el.querySelector('[name=url]');
+  const prev = () => { s.el.querySelector('#vprev').innerHTML = input.value ? videoEmbed(input.value) : ''; };
+  input.addEventListener('change', prev); prev();
+  const save = async (url) => {
+    try {
+      await api.put(`/exercises/${e.id}/video`, { url });
+      s.close(); toast(url ? 'Video gespeichert' : 'Video entfernt'); after();
+    } catch (err) { toast(err.message, 'err', 4000); }
+  };
+  s.el.querySelector('#vf').onsubmit = (ev) => { ev.preventDefault(); save(input.value.trim()); };
+  s.el.querySelector('[data-remove]')?.addEventListener('click', () => save(''));
 }
 
 export async function swapInPlan(e, after) {

@@ -26,6 +26,7 @@ Auf dem Smartphone öffnest du die Adresse und wählst „Zum Home-Bildschirm hi
 | `COACH_AI` | – | `off` schaltet die KI ab, dann läuft nur der regelbasierte Coach |
 | `OFF_DISABLED` | – | `1` schaltet die Online-Abfrage bei Open Food Facts ab |
 | `OFF_BASE_URL` | `https://world.openfoodfacts.org` | Alternative Open-Food-Facts-Instanz |
+| `VIDEOS_FILE` | `config/videos.json` | Zuordnung Übungs-ID → Video-URL für alle Nutzer |
 
 Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regelbasiert mit deinen Daten (Technik, Pausen, Eiweiss, Regeneration, Plateaus …). Die automatischen Analysen und Plananpassungen laufen immer lokal und deterministisch.
 
@@ -34,7 +35,7 @@ Ohne KI-Zugang funktioniert die App vollständig. Der Coach antwortet dann regel
 - **Onboarding-Fragebogen**: Alter, Geschlecht, Grösse, Gewicht, Wunschgewicht, Körperfett, Ziel, Level, Beruf/Alltagsbewegung, Trainingstage und Dauer, Studio/Zuhause mit Geräten, Verletzungen, Ernährungsform, Allergien und Abneigungen.
 - **Trainingsplan**: Wahl des Splits nach Tagen, Level und Ziel (Ganzkörper, OK/UK, Push/Pull/Beine …). Gefiltert wird nach Geräten, Verletzungen und Level, an die Einheitsdauer angepasst, mit Aufwärmen, Cool-down, Startgewichten und Pausenzeiten.
 - **Automatische Anpassung**: Double-Progression (erst mehr Wiederholungen, dann mehr Gewicht), Deload nach wiederholtem Scheitern, Alternativvorschlag bei zu schweren Übungen, neuer Plan bei Stagnation. Verpasste Einheiten werden auf einen freien Tag verschoben oder in die nächste Einheit integriert.
-- **Übungsbibliothek**: rund 95 Übungen in 10 Kategorien mit animierter Demonstration, Körperposition, Schritt-für-Schritt-Anleitung, häufigen Fehlern, Alternativen und persönlichem Verlauf. Optionale Video-URLs (YouTube, Vimeo, MP4) werden im Player eingebettet.
+- **Übungsbibliothek**: rund 95 Übungen in 10 Kategorien mit animierter Demonstration, Körperposition, Schritt-für-Schritt-Anleitung, häufigen Fehlern, Alternativen und persönlichem Verlauf. Videos (YouTube, Vimeo, MP4/WebM über https) werden datenschutzfreundlich eingebettet: zentral für alle Nutzer über `config/videos.json` oder pro Nutzer über „Eigenes Video verlinken“ (das eigene Video hat Vorrang).
 - **Live-Training**: Aufwärmen mit Timer, Sätze mit Gewicht und Wiederholungen, automatischer Pausentimer mit Ton und Vibration, Zeit-Übungen, „Zu schwer → Alternative“, Vorschau auf die nächste Übung, Bildschirm bleibt an, Fortsetzen nach Unterbruch, Bewertung und Speichern.
 - **Ernährung**: Grund- und Gesamtumsatz (Mifflin-St Jeor bzw. Katch-McArdle), Zielkalorien und Makros. Wochenplan mit Rezepten (Birchermüesli, Älplermagronen, Zürcher Geschnetzeltes …), Mengen auf dein Ziel skaliert, Lebensmittel und Rezepte tauschbar, vegetarisch, vegan, pescetarisch und Allergien berücksichtigt, Einkaufsliste.
 - **Tracker**: Suche in der lokalen Datenbank und bei Open Food Facts, Barcode-Scan (BarcodeDetector bzw. ZXing auf iOS), eigene Lebensmittel, Mahlzeit aus dem Plan übernehmen, Wasser, Makros und Restkalorien.
@@ -56,6 +57,7 @@ server/
   db.js               SQLite-Schema (node:sqlite)
   services.js         Datenzugriff
   openfoodfacts.js    Barcode/Online-Suche mit Cache
+  videos.js           Übungsvideos (Admin-Datei + eigene Links)
   data/               Übungen, Lebensmittel, Rezepte
   engine/
     training.js       Planerstellung, Progression, Wochenanpassung
@@ -68,7 +70,7 @@ public/               Vanilla-JS-Frontend (ES-Module, keine Build-Tools), PWA
 test/                 node:test
 ```
 
-Das Projekt ist modular aufgebaut. Übungen, Rezepte und Lebensmittel sind reine Datenmodule und lassen sich leicht erweitern. Für ein echtes Video gibt man bei einer Übung `video: 'https://…'` an.
+Das Projekt ist modular aufgebaut. Übungen, Rezepte und Lebensmittel sind reine Datenmodule und lassen sich leicht erweitern. Übungsvideos werden ohne Code-Änderung in `config/videos.json` hinterlegt, z. B. `{"bankdruecken": "https://www.youtube.com/watch?v=…"}`. Die Datei wird bei Änderungen automatisch neu eingelesen, ungültige Links werden mit einer Warnung ignoriert. Schlüssel mit `_` am Anfang gelten als Kommentar. Die Übungs-IDs stehen in `server/data/exercises.js`.
 
 ## Apple Health, Apple Watch, Google Fit
 

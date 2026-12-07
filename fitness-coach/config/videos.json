@@ -1,0 +1,4 @@
+{
+  "_hinweis": "Übungsvideos für alle Nutzer: Übungs-ID → URL (YouTube, Vimeo oder https-Link auf .mp4/.webm). Die IDs stehen in server/data/exercises.js. Änderungen werden ohne Neustart übernommen.",
+  "_beispiel_bankdruecken": "https://www.youtube.com/watch?v=XXXXXXXXXXX"
+}

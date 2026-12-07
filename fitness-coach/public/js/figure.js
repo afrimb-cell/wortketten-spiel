@@ -218,10 +218,10 @@ export function figureThumb(anim, prop) {
 
 export function videoEmbed(url) {
   if (!url) return '';
-  const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/);
+  const yt = url.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
   if (yt) return `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${yt[1]}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="Übungsvideo"></iframe></div>`;
   const vm = url.match(/vimeo\.com\/(\d+)/);
   if (vm) return `<div class="video-frame"><iframe src="https://player.vimeo.com/video/${vm[1]}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Übungsvideo"></iframe></div>`;
-  if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) return `<div class="video-frame"><video src="${url.replace(/"/g, '')}" controls playsinline loop muted></video></div>`;
+  if (/^https:\/\/[^"'<>\s]+\.(mp4|webm|mov)(\?[^"'<>\s]*)?$/i.test(url)) return `<div class="video-frame"><video src="${url.replace(/"/g, '')}" controls playsinline loop muted></video></div>`;
   return '';
 }

@@ -11,6 +11,7 @@ import { generatePlan, weekSchedule, progressionSuggestion, alternativesFor, rep
 import { analyze } from './engine/insights.js';
 import { weeklyReview, weekMonday } from './engine/review.js';
 import { buildCalendar, sanitizeReminders } from './engine/calendar.js';
+import { createVideoStore, normalizeVideoUrl, adminVideos } from './videos.js';
 import crypto from 'node:crypto';
 import { coachReply, buildContext, aiAvailable, dailyTip } from './engine/coach.js';
 import { lookupBarcode, searchOnline } from './openfoodfacts.js';
@@ -69,6 +70,7 @@ const NUTRITION_KEYS = ['goal', 'diet', 'allergies', 'dislikes', 'weight', 'heig
 export function createApi(db) {
   const r = express.Router();
   const svc = createServices(db);
+  const videos = createVideoStore(db);
   const auth = authMiddleware(db);
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -203,8 +205,9 @@ export function createApi(db) {
     if (req.query.cat) list = list.filter((e) => e.cat === req.query.cat);
     if (q) list = list.filter((e) => (e.name + ' ' + e.primary.join(' ') + ' ' + e.secondary.join(' ')).toLowerCase().includes(q));
     if (req.query.level) list = list.filter((e) => e.level === Number(req.query.level));
+    const own = videos.ownIds(req.user.id), adm = adminVideos();
     const out = list.map((e) => ({ id: e.id, name: e.name, cat: e.cat, primary: e.primary, level: e.level, anim: e.anim, prop: e.prop, equip: e.equip, load: e.load,
-      suitable: p ? exerciseAllowed(e, { ...p, level: 3 }) : true }));
+      hasVideo: own.has(e.id) || !!adm[e.id], suitable: p ? exerciseAllowed(e, { ...p, level: 3 }) : true }));
     if (req.query.mine === '1') return res.json(out.filter((e) => e.suitable));
     res.json(out);
   });
@@ -220,13 +223,26 @@ export function createApi(db) {
     const base = presc || { sets: 3, repsMin: e.compound ? 8 : 10, repsMax: e.compound ? 12 : 15, rest: e.compound ? 90 : 60, weight: null, durationS: e.load === 'time' ? 30 : null };
     const sug = progressionSuggestion(e, base, history);
     const sr = { ...base, weight: sug.weight ?? base.weight, message: sug.message, status: sug.status };
+    const vid = videos.get(req.user.id, e.id);
     res.json({
       ...e,
+      video: vid?.url || null, videoSource: vid?.source || null,
       alternatives: e.alt.map((id) => EXERCISE_MAP[id]).filter(Boolean).map((a) => ({ id: a.id, name: a.name, level: a.level, anim: a.anim, suitable: p ? exerciseAllowed(a, { ...p, level: 3 }) : true })),
       recommendation: { ...sr, inPlan: !!presc },
       suitable: p ? exerciseAllowed(e, { ...p, level: 3 }) : true,
       history: history.map((h) => ({ date: h.date, sets: h.sets.map((s) => ({ weight: s.weight, reps: s.reps, duration_s: s.duration_s })), best: Math.round(Math.max(...h.sets.map((s) => e1rm(s.weight, s.reps)))) })),
     });
+  });
+
+  // Eigenes Übungsvideo hinterlegen (leere URL = entfernen)
+  r.put('/exercises/:id/video', (req, res) => {
+    if (!EXERCISE_MAP[req.params.id]) return res.status(404).json({ error: 'Übung nicht gefunden' });
+    const rawUrl = String(req.body?.url || '').trim();
+    if (!rawUrl) { videos.remove(req.user.id, req.params.id); const v = videos.get(req.user.id, req.params.id); return res.json({ video: v?.url || null, videoSource: v?.source || null }); }
+    const url = normalizeVideoUrl(rawUrl);
+    if (!url) return res.status(400).json({ error: 'Bitte einen Link von YouTube, Vimeo oder eine https-Videodatei (.mp4/.webm) angeben.' });
+    videos.set(req.user.id, req.params.id, url);
+    res.json({ video: url, videoSource: 'user' });
   });
 
   r.get('/exercises/:id/alternatives', (req, res) => {
@@ -279,7 +295,7 @@ export function createApi(db) {
       const ex = EXERCISE_MAP[e.exerciseId];
       const hist = svc.exerciseHistory(userId, e.exerciseId, 3);
       const sug = progressionSuggestion(ex, e, hist);
-      return { ...e, anim: ex.anim, prop: ex.prop, primary: ex.primary, steps: ex.steps, position: ex.position, mistakes: ex.mistakes, video: ex.video,
+      return { ...e, anim: ex.anim, prop: ex.prop, primary: ex.primary, steps: ex.steps, position: ex.position, mistakes: ex.mistakes, video: videos.get(req.user.id, ex.id)?.url || null,
         suggestion: sug, last: hist[0] ? hist[0].sets.map((s) => ({ weight: s.weight, reps: s.reps, duration_s: s.duration_s })) : null };
     });
     res.json({ day: { ...day, exercises }, planId: plan.id });
@@ -656,7 +672,7 @@ export function createApi(db) {
       exportedAt: new Date().toISOString(), user: req.user, profile: svc.getProfile(u), plan: svc.getActivePlan(u), mealPlan: svc.getMealPlan(u),
       checkins: q('SELECT * FROM checkins WHERE user_id = ?'), workouts: q('SELECT * FROM workouts WHERE user_id = ?'),
       sets: q('SELECT * FROM set_logs WHERE user_id = ?'), foodEntries: q('SELECT * FROM food_entries WHERE user_id = ?'),
-      water: q('SELECT * FROM water_logs WHERE user_id = ?'), goals: q('SELECT * FROM goals WHERE user_id = ?'),
+      water: q('SELECT * FROM water_logs WHERE user_id = ?'), videos: q('SELECT exercise_id, url FROM user_videos WHERE user_id = ?'), goals: q('SELECT * FROM goals WHERE user_id = ?'),
     });
   });
 
