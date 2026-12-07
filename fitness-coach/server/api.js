@@ -9,6 +9,7 @@ import { RECIPES, RECIPE_MAP, MEAL_NAMES } from './data/recipes.js';
 import { calcTargets, generateMealPlan, swapIngredient, swapRecipe, shoppingList, substituteCandidates, foodAllowed, availableRecipes, nutrientsFor, GOALS, proteinSuggestions } from './engine/nutrition.js';
 import { generatePlan, weekSchedule, progressionSuggestion, alternativesFor, replaceExerciseInPlan, isoDate, exerciseAllowed, e1rm, DAY_NAMES } from './engine/training.js';
 import { analyze } from './engine/insights.js';
+import { weeklyReview, weekMonday } from './engine/review.js';
 import { coachReply, buildContext, aiAvailable, dailyTip } from './engine/coach.js';
 import { lookupBarcode, searchOnline } from './openfoodfacts.js';
 
@@ -157,7 +158,13 @@ export function createApi(db) {
     const streak = weekStreak(svc, userId);
     const todayWorkout = todayDay?.moved || (todayDay && todayDay.type !== 'rest' ? { title: todayDay.title } : null);
     const lastCheckin = checkins.at(-1);
-    res.json({
+    // Anfang der Woche: Rückblick auf die Vorwoche anbieten (falls dort etwas passiert ist)
+    let lastWeek = null;
+    if ([1, 2, 3].includes(new Date(today + 'T12:00:00').getDay())) {
+      const rv = weeklyReview(svc, db, userId, weekMonday(new Date(daysAgo(7) + 'T12:00:00')));
+      if (rv.training.done || rv.nutrition.loggedDays) lastWeek = { monday: rv.monday, score: rv.score, headline: rv.headline };
+    }
+    res.json({ lastWeek,
       user: req.user, profile, targets,
       today: { date: today, nutrition: nut, water, day: todayDay, workoutDone: todayDay?.status === 'done' },
       week: sched ? sched.days.map((d) => ({ dow: d.dow, dayName: d.dayName, type: d.type, title: d.moved ? d.moved.title : d.title, status: d.moved ? 'moved-here' : d.status, date: d.date })) : [],
@@ -515,6 +522,15 @@ export function createApi(db) {
     res.json({ ok: true });
   });
 
+  /* ---------------- Wochenrückblick ---------------- */
+  r.get('/review', (req, res) => {
+    let monday = DATE_RE.test(req.query.week) ? weekMonday(new Date(req.query.week + 'T12:00:00')) : weekMonday(new Date(svc.today() + 'T12:00:00'));
+    if (monday > svc.today()) monday = weekMonday(new Date(svc.today() + 'T12:00:00'));
+    const first = db.prepare('SELECT MIN(created_at) c FROM users WHERE id = ?').get(req.user.id).c;
+    const review = weeklyReview(svc, db, req.user.id, monday);
+    res.json({ ...review, isCurrent: !review.complete, hasPrevious: !!first && weekMonday(new Date(String(first).slice(0, 10) + 'T12:00:00')) < monday });
+  });
+
   /* ---------------- KI-Hinweise ---------------- */
   r.get('/insights', (req, res) => { analyze(svc, req.user.id); res.json(svc.insights(req.user.id, { includeDismissed: req.query.all === '1' })); });
   r.post('/insights/:id/dismiss', (req, res) => {
@@ -556,9 +572,12 @@ export function createApi(db) {
       gewichtsverlauf: svc.checkins(userId).filter((c) => c.weight).slice(-6).map((c) => `${c.date}: ${c.weight} kg`),
       ernaehrung_letzte_tage: svc.nutritionByDay(userId, daysAgo(6), svc.today()).map((d) => `${d.date}: ${Math.round(d.kcal)} kcal / ${Math.round(d.protein)} g Eiweiss`),
     };
+    const today = svc.today();
+    const review = weeklyReview(svc, db, userId, weekMonday(new Date(today + 'T12:00:00')));
+    stats.diese_woche = { score: review.score, trainings: `${review.training.done}/${review.training.planned}`, gut: review.good, verbesserung: review.improve };
     const context = buildContext({ profile, targets, plan, stats, insights: svc.insights(userId) });
     db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?, ?, ?)').run(userId, 'user', message);
-    const reply = await coachReply({ history, message, context, profile, targets });
+    const reply = await coachReply({ history, message, context, profile, targets, review });
     const info = db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?, ?, ?)').run(userId, 'assistant', reply.text);
     res.json({ id: Number(info.lastInsertRowid), role: 'assistant', content: reply.text, source: reply.source });
   }));

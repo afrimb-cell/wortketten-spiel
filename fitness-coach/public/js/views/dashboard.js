@@ -21,6 +21,9 @@ export async function render(main) {
 
   mount(main, html`
     <div class="page-head"><div><div class="eyebrow">${fmt.weekday(d.today.date)}, ${fmt.short(d.today.date)}</div><h1>${greet}, ${d.user.name} 👋</h1></div></div>
+    ${d.lastWeek ? html`<a class="card click row" href="#/progress/week/${d.lastWeek.monday}" style="color:inherit;margin-bottom:14px;gap:14px;border-color:rgba(34,197,94,.35)">
+      <div class="num" style="font-size:1.5rem;font-weight:800;color:var(--accent);min-width:44px;text-align:center">${d.lastWeek.score}</div>
+      <div class="grow"><b>Dein Wochenrückblick ist da</b><div class="tiny muted">${d.lastWeek.headline} · Score der letzten Woche</div></div>${ic('chevron')}</a>` : ''}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
       <div class="card ${trainingToday && !d.today.workoutDone ? 'accent' : ''}">
         <div class="card-title"><h3>${ic('dumbbell')} Heute</h3>${d.today.workoutDone ? raw('<span class="badge green">Erledigt ✓</span>') : ''}</div>

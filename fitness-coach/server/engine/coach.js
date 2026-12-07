@@ -60,7 +60,7 @@ export function buildContext({ profile, targets, plan, stats, insights }) {
   return lines.join('\n');
 }
 
-export async function coachReply({ history, message, context, profile, targets }) {
+export async function coachReply({ history, message, context, profile, targets, review }) {
   const c = getClient();
   if (c) {
     try {
@@ -86,7 +86,7 @@ export async function coachReply({ history, message, context, profile, targets }
       console.warn('[coach] KI nicht verfügbar, verwende Regel-Coach:', e?.status || '', e?.message);
     }
   }
-  return { text: ruleBasedReply(message, { profile, targets }), source: 'rules' };
+  return { text: ruleBasedReply(message, { profile, targets, review }), source: 'rules' };
 }
 
 /* ---------------- Regelbasierter Coach ---------------- */
@@ -105,10 +105,14 @@ export function findExerciseInText(text) {
   return best;
 }
 
-export function ruleBasedReply(message, { profile, targets }) {
+export function ruleBasedReply(message, { profile, targets, review }) {
   const t = norm(message);
   const ex = findExerciseInText(message);
   const name = profile?.name ? `${profile.name}, ` : '';
+  if (review && /(woche|ruckblick|bilanz|wie lauft|wie war|fortschritt|wie stehe)/.test(t) && !ex) {
+    const list = (arr) => arr.map((x) => '• ' + x).join('\n');
+    return `${review.headline} – Wochen-Score ${review.score}/100${review.complete ? '' : ' (Zwischenstand)'}.\n\n${review.good.length ? `Das lief gut:\n${list(review.good)}\n\n` : ''}${review.improve.length ? `Da geht noch mehr:\n${list(review.improve)}\n\n` : ''}Dein Fokus:\n${list(review.next)}\n\nDen ganzen Rückblick findest du unter Fortschritt → Wochenrückblick.`;
+  }
   if (ex && /(wie|technik|ausfuhr|erklar|richtig|fehler|anleitung)/.test(t)) {
     return `So machst du „${ex.name}“ richtig:\n\nPosition: ${ex.position}\n\n${ex.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nHäufige Fehler:\n${ex.mistakes.map((m) => '• ' + m).join('\n')}\n\nTrainiert: ${ex.primary.join(', ')}${ex.secondary.length ? ' (+ ' + ex.secondary.join(', ') + ')' : ''}.`;
   }

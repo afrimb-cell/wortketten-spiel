@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { html, mount, raw, fmt, ic, toast, loading, errorBox, on, sheet, today, addDays, confirmDialog } from '../ui.js';
 import { lineChart, barChart } from '../charts.js';
+import { renderReview } from './review.js';
 
 const METRICS = {
   weight: { label: 'Gewicht', unit: 'kg' },
@@ -15,7 +16,8 @@ const METRICS = {
 };
 let metric = 'weight';
 
-export async function render(main) {
+export async function render(main, params = []) {
+  if (params[0] === 'week') return renderReview(main, params[1]);
   loading(main, 4);
   let d;
   try { d = await api.get('/progress'); } catch (e) { return errorBox(main, e, () => render(main)); }
@@ -37,6 +39,9 @@ export async function render(main) {
   mount(main, html`
     <div class="page-head"><div><div class="eyebrow">Fortschritt</div><h1>Deine Entwicklung</h1></div>
       <button class="btn primary" data-checkin style="white-space:nowrap">${ic('plus')} Check-in</button></div>
+
+    <a class="card click row" href="#/progress/week" style="color:inherit;margin-bottom:14px;gap:12px"><span style="font-size:1.6rem">📋</span>
+      <div class="grow"><b>Wochenrückblick</b><div class="tiny muted">Score, Bestleistungen und dein Fokus für die nächsten Tage</div></div>${ic('chevron')}</a>
 
     <div class="grid-4">
       <div class="card"><div class="kpi-label">Gewicht</div><div class="kpi">${last ? fmt.n(last.weight, 1) : '–'}<small>kg</small></div>
@@ -125,11 +130,11 @@ export async function render(main) {
 
   d.strength.forEach((s, i) => lineChart(main.querySelector(`#str${i}`), s.points.map((p) => ({ x: p.date, y: p.e1rm })), { unit: 'kg', height: 140 }));
 
-  on(main, 'click', '[data-checkin]', () => checkinSheet(() => render(main)));
+  on(main, 'click', '[data-checkin]', () => checkinSheet(() => render(main, params)));
   on(main, 'click', '[data-del]', async (e, b) => {
     if (!(await confirmDialog('Check-in löschen?', 'Dieser Eintrag wird dauerhaft entfernt.', 'Löschen', true))) return;
     await api.del(`/checkins/${b.dataset.del}`);
-    toast('Gelöscht'); render(main);
+    toast('Gelöscht'); render(main, params);
   });
 }
 

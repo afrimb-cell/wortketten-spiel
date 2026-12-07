@@ -73,6 +73,17 @@ test('Training speichern und Progression', async () => {
   assert.ok(det.data.history[0].best === null || det.data.history[0].best > 0);
 });
 
+test('Wochenrückblick', async () => {
+  const r = await call('/review');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.training.done, 1);
+  assert.ok(r.data.score >= 0 && r.data.score <= 100);
+  assert.ok(r.data.next.length >= 1 && r.data.next.length <= 3);
+  assert.equal(r.data.nutrition.today.n, 1); // heutiger Tag wird separat geführt
+  const c = await call('/coach/messages', { method: 'POST', body: { message: 'Wie lief meine Woche?' } });
+  assert.match(c.data.content, /Wochen-Score/);
+});
+
 test('Check-in, Coach, Export und Konto löschen', async () => {
   assert.equal((await call('/checkins', { method: 'POST', body: { weight: 83.2, waist: 92 } })).status, 201);
   const prog = await call('/progress');

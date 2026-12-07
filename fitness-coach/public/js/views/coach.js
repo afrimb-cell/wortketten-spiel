@@ -4,6 +4,7 @@ import { html, mount, raw, ic, toast, loading, errorBox, on, esc, confirmDialog 
 import { insightCard, applyInsight } from './insights.js';
 
 const QUICK = [
+  'Wie lief meine Woche bisher?',
   'Wie mache ich Kniebeugen richtig?',
   'Was soll ich heute essen, um mein Eiweissziel zu erreichen?',
   'Ich habe heute wenig Zeit – was soll ich trainieren?',
