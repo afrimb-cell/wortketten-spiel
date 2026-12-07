@@ -51,6 +51,9 @@ test('Dashboard, Plan, Ernährung, Tagebuch', async () => {
   assert.equal(add.status, 201);
   const diary = await call('/diary');
   assert.ok(diary.data.totals.kcal > 250);
+  const recent = await call('/foods/recent');
+  assert.equal(recent.data[0].lastGrams, 80);
+  assert.ok(Math.abs(recent.data[0].kcal - search.data[0].kcal) <= 1);
   const list = await call('/shopping-list');
   assert.ok(list.data.length > 0);
 });

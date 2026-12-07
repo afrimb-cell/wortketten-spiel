@@ -160,7 +160,28 @@ function addFoodSheet(meal, after) {
         : String(html`<p class="small muted">Nichts gefunden. ${online ? '' : raw('Versuche die Online-Suche oder erfasse das Lebensmittel selbst.')}</p>`);
     } catch (e) { results.innerHTML = `<p class="error-msg">${esc(e.message)}</p>`; }
   };
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search(false), 250); });
+  // Zuletzt gegessen: Antippen öffnet die Menge, „+“ trägt die zuletzt verwendete Menge direkt ein
+  let recent = [];
+  const showRecent = async () => {
+    recent = await api.get('/foods/recent').catch(() => []);
+    if (!recent.length || input.value.trim().length >= 2) return;
+    results.innerHTML = String(html`<div class="kpi-label" style="margin:4px 0 6px">Zuletzt gegessen</div><div class="list">${recent.map((f, i) => html`<div class="food-result" data-recent="${i}"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${f.name}</b><div class="tiny muted">${fmt.n(f.lastGrams)} g · ${fmt.n((f.kcal * f.lastGrams) / 100)} kcal</div></div><button class="btn sm" data-quick="${i}" aria-label="${f.name} mit ${f.lastGrams} g eintragen">${ic('plus')} ${fmt.n(f.lastGrams)} g</button></div>`)}</div>`);
+  };
+  showRecent();
+  on(s.el, 'click', '[data-quick]', async (e, b) => {
+    e.stopPropagation();
+    const f = recent[Number(b.dataset.quick)];
+    try {
+      await api.post('/diary', { ref: f.ref, grams: f.lastGrams, meal, date: state.date });
+      s.close(); toast(`${f.name} eingetragen ✓`); after();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  on(s.el, 'click', '[data-recent]', (e, b) => {
+    if (e.target.closest('[data-quick]')) return;
+    const f = recent[Number(b.dataset.recent)];
+    amountSheet({ ...f, defaultGrams: f.lastGrams }, meal, () => { s.close(); after(); });
+  });
+  input.addEventListener('input', () => { clearTimeout(timer); if (input.value.trim().length < 2) { showRecent(); return; } timer = setTimeout(() => search(false), 250); });
   setTimeout(() => input.focus(), 100);
   s.el.querySelector('[data-online]').onclick = () => search(true);
   s.el.querySelector('[data-custom]').onclick = () => customFoodSheet(null, (f) => amountSheet(f, meal, () => { s.close(); after(); }));
@@ -181,7 +202,7 @@ function addFoodSheet(meal, after) {
 function amountSheet(f, meal, after) {
   const s = sheet(f.name, html`
     <p class="small muted">pro 100 g: ${f.kcal} kcal · E ${fmt.n(f.protein, 1)} g · KH ${fmt.n(f.carbs, 1)} g · F ${fmt.n(f.fat, 1)} g</p>
-    <label class="field"><span>Menge</span><div class="input-unit"><input type="number" id="grams" inputmode="decimal" min="1" value="${f.unit || 100}"><em>g</em></div></label>
+    <label class="field"><span>Menge</span><div class="input-unit"><input type="number" id="grams" inputmode="decimal" min="1" value="${f.defaultGrams || f.unit || 100}"><em>g</em></div></label>
     <div class="chips" style="margin-bottom:12px">${[50, 100, 150, 200, 250].map((g) => html`<button class="chip" data-g="${g}">${g} g</button>`)}${f.unit ? html`<button class="chip" data-g="${f.unit}">1 Stück (${f.unit} g)</button>` : ''}</div>
     <div class="card flat" id="prev"></div>
     <button class="btn primary block lg" data-ok style="margin-top:14px">Eintragen</button>`);

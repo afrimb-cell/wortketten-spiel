@@ -391,6 +391,15 @@ export function createApi(db) {
     res.json([...custom, ...local, ...online]);
   }));
 
+  // Zuletzt gegessene Lebensmittel (für Schnelleintrag mit der zuletzt verwendeten Menge)
+  r.get('/foods/recent', (req, res) => {
+    const rows = db.prepare(`SELECT food_ref, name, grams, kcal, protein, carbs, fat, MAX(id) last FROM food_entries
+      WHERE user_id = ? AND food_ref IS NOT NULL GROUP BY food_ref ORDER BY last DESC LIMIT 12`).all(req.user.id);
+    res.json(rows.map((r) => {
+      const k = 100 / r.grams;
+      return { ref: r.food_ref, name: r.name, lastGrams: r.grams, kcal: Math.round(r.kcal * k), protein: Math.round(r.protein * k * 10) / 10, carbs: Math.round(r.carbs * k * 10) / 10, fat: Math.round(r.fat * k * 10) / 10 };
+    }));
+  });
   r.get('/foods/barcode/:code', wrap(async (req, res) => {
     const code = String(req.params.code).replace(/\D/g, '');
     if (code.length < 6 || code.length > 14) throw bad('Ungültiger Barcode');
