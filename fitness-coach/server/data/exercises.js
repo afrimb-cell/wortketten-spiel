@@ -71,13 +71,13 @@ ex({ id: 'kabelzug_crossover', name: 'Kabelzug-Crossover', cat: 'brust', primary
   mistakes: ['Schwung aus dem Rücken', 'Arme strecken und beugen'],
   alt: ['fliegende_kh', 'butterfly'] });
 ex({ id: 'butterfly', name: 'Butterfly-Maschine', cat: 'brust', primary: ['Brust'], secondary: [],
-  equip: ['machine'], level: 1, anim: 'fly_stand', load: 'machine', ratio: 0.25, contra: ['schulter'],
+  equip: ['machine'], level: 1, anim: 'pec_deck', load: 'machine', ratio: 0.25, contra: ['schulter'],
   position: 'Sitz so einstellen, dass die Griffe auf Brusthöhe sind, Rücken fest am Polster.',
   steps: ['Griffe fassen, Ellbogen leicht gebeugt.', 'Arme vor der Brust zusammenführen.', 'Langsam zurück bis zur Dehnung.'],
   mistakes: ['Rücken löst sich vom Polster', 'Gewicht fallen lassen'],
   alt: ['fliegende_kh', 'kabelzug_crossover'] });
 ex({ id: 'brustpresse', name: 'Brustpresse (Maschine)', cat: 'brust', primary: ['Brust'], secondary: ['Trizeps', 'vordere Schulter'],
-  equip: ['machine'], level: 1, anim: 'press_seated', load: 'machine', ratio: 0.45, compound: true, contra: ['schulter'],
+  equip: ['machine'], level: 1, anim: 'chest_press', load: 'machine', ratio: 0.45, compound: true, contra: ['schulter'],
   position: 'Sitzhöhe so, dass die Griffe auf mittlerer Brusthöhe sind.',
   steps: ['Griffe fassen, Schulterblätter zurück.', 'Nach vorne drücken bis die Arme fast gestreckt sind.', 'Kontrolliert zurückführen.'],
   mistakes: ['Schultern nach vorne ziehen', 'Ellbogen durchstrecken'],
@@ -133,11 +133,23 @@ ex({ id: 'kh_rudern', name: 'Einarmiges Kurzhantelrudern', cat: 'ruecken', prima
   mistakes: ['Oberkörper verdrehen', 'Schulter hochziehen', 'Zu schweres Gewicht'],
   alt: ['langhantelrudern', 'kabelrudern', 'band_rudern'] });
 ex({ id: 'kabelrudern', name: 'Rudern am Kabelzug (sitzend)', cat: 'ruecken', primary: ['mittlerer Rücken'], secondary: ['Latissimus', 'Bizeps'],
-  equip: ['cable'], level: 1, anim: 'row_seated', prop: 'cable', compound: true, load: 'cable', ratio: 0.45, contra: [],
-  position: 'Aufrecht sitzen, Füsse an der Plattform, Knie leicht gebeugt.',
+  equip: ['cable'], level: 1, anim: 'cable_row', prop: 'cable', compound: true, load: 'cable', ratio: 0.45, contra: [],
+  position: 'Aufrecht auf der Bank sitzen, Füsse an der Fussplatte, Knie leicht gebeugt, V-Griff (enger Griff) fassen.',
   steps: ['Griff mit gestreckten Armen fassen.', 'Zum Bauch ziehen, Brust raus, Schulterblätter zusammen.', 'Kontrolliert nach vorne lassen.'],
   mistakes: ['Mit dem Oberkörper schwingen', 'Runder Rücken'],
   alt: ['kh_rudern', 'langhantelrudern', 'band_rudern'] });
+ex({ id: 'rudermaschine', name: 'Rudermaschine mit Brustpolster', cat: 'ruecken', primary: ['mittlerer Rücken', 'Latissimus'], secondary: ['Bizeps', 'hinterer Deltamuskel'],
+  equip: ['machine'], level: 1, anim: 'row_machine', compound: true, load: 'machine', ratio: 0.4, contra: [],
+  position: 'Sitz so einstellen, dass die Griffe auf Brusthöhe sind. Brust fest am Polster, Füsse flach am Boden. Gewicht mit dem Stift am Gewichtsblock wählen.',
+  steps: ['Griffe mit gestreckten Armen fassen, Schultern tief.', 'Ellbogen eng am Körper nach hinten ziehen, Schulterblätter zusammen.', 'Kurz halten, dann die Arme langsam nach vorne strecken.'],
+  mistakes: ['Brust löst sich vom Polster', 'Schultern hochziehen', 'Gewicht zurückschnellen lassen'],
+  alt: ['kabelrudern', 'kh_rudern', 'langhantelrudern'] });
+ex({ id: 'latzug_maschine', name: 'Latziehen an der Maschine (fixe Griffe)', cat: 'ruecken', primary: ['Latissimus'], secondary: ['Bizeps', 'Rhomboiden'],
+  equip: ['machine'], level: 1, anim: 'pulldown_machine', compound: true, load: 'machine', ratio: 0.45, contra: ['schulter'],
+  position: 'Sitzhöhe so einstellen, dass die Oberschenkel satt unter dem Polster liegen und die Griffe gerade noch erreichbar sind.',
+  steps: ['Griffe mit gestreckten Armen fassen, Brust heraus.', 'Ellbogen nach unten und hinten zur Hüfte ziehen, bis die Hände auf Brusthöhe sind.', 'Langsam nach oben zurückführen, bis die Arme gestreckt sind.'],
+  mistakes: ['Mit dem Oberkörper nach hinten schwingen', 'Schultern zu den Ohren ziehen', 'Halbe Bewegung'],
+  alt: ['latzug', 'klimmzug', 'band_latzug'] });
 ex({ id: 'band_rudern', name: 'Rudern mit Widerstandsband', cat: 'ruecken', primary: ['mittlerer Rücken'], secondary: ['Bizeps'],
   equip: ['band'], level: 1, anim: 'row_seated', compound: true, load: 'band', contra: [],
   position: 'Sitzend, Band um die Füsse gelegt, Rücken gerade.',
@@ -195,7 +207,7 @@ ex({ id: 'schulterdruecken_lh', name: 'Military Press (Langhantel)', cat: 'schul
   mistakes: ['Starkes Hohlkreuz', 'Schwung aus den Beinen'],
   alt: ['schulterdruecken_kh', 'schulterpresse'] });
 ex({ id: 'schulterpresse', name: 'Schulterpresse (Maschine)', cat: 'schultern', primary: ['vordere Schulter'], secondary: ['Trizeps'],
-  equip: ['machine'], level: 1, anim: 'ohp', compound: true, load: 'machine', ratio: 0.3, contra: ['schulter'],
+  equip: ['machine'], level: 1, anim: 'shoulder_press_machine', compound: true, load: 'machine', ratio: 0.3, contra: ['schulter'],
   position: 'Sitz so einstellen, dass die Griffe auf Schulterhöhe sind.',
   steps: ['Griffe nach oben drücken.', 'Langsam zurückführen.'],
   mistakes: ['Rücken löst sich vom Polster'],
@@ -386,6 +398,18 @@ ex({ id: 'ab_rollout', name: 'Ab-Rollout', cat: 'bauch', primary: ['gerader Bauc
   steps: ['Rolle langsam nach vorne rollen, Rumpf fest.', 'Mit Bauchkraft zurückziehen.'],
   mistakes: ['Hohlkreuz'],
   alt: ['plank'] });
+ex({ id: 'bauchmaschine', name: 'Bauchmaschine (Crunch)', cat: 'bauch', primary: ['gerader Bauchmuskel'], secondary: [],
+  equip: ['machine'], level: 1, anim: 'ab_crunch_machine', load: 'machine', ratio: 0.3, contra: ['ruecken'],
+  position: 'Sitz so einstellen, dass die Schulterpolster auf der Brust liegen. Füsse hinter die Fussrolle, Griffe neben den Schultern fassen.',
+  steps: ['Bauch anspannen und den Oberkörper einrollen – Brust Richtung Becken.', 'Unten kurz halten und ausatmen.', 'Langsam aufrichten, ohne dass das Gewicht ganz abgelegt wird.'],
+  mistakes: ['Mit den Armen ziehen statt mit dem Bauch', 'Ruckartig nach vorne werfen', 'Zu schweres Gewicht'],
+  alt: ['kabel_crunch', 'crunch'] });
+ex({ id: 'rumpfrotation_maschine', name: 'Rumpfrotation (Maschine)', cat: 'bauch', primary: ['seitliche Bauchmuskeln'], secondary: ['gerader Bauchmuskel'],
+  equip: ['machine'], level: 1, anim: 'torso_rotation', load: 'machine', ratio: 0.2, contra: ['ruecken'],
+  position: 'Auf die Drehscheibe stellen (oder knien), Brust am Polster, Griffe vorne fassen. Bewegungsbereich am Gerät einstellen.',
+  steps: ['Oberkörper bleibt fix, nur das Becken dreht.', 'Mit der Bauchmuskulatur langsam zur einen Seite drehen.', 'Kontrolliert zur Mitte und zur anderen Seite. Beide Seiten gleich oft.'],
+  mistakes: ['Schwung holen', 'Zu weit drehen', 'Oberkörper dreht mit'],
+  alt: ['russian_twist', 'seitstuetz'] });
 ex({ id: 'kabel_crunch', name: 'Kabel-Crunch', cat: 'bauch', primary: ['gerader Bauchmuskel'], secondary: [],
   equip: ['cable'], level: 2, anim: 'cable_crunch', prop: 'cable_top', load: 'cable', ratio: 0.3, contra: ['ruecken'],
   position: 'Kniend vor dem oberen Kabelzug, Seil neben dem Kopf.',
@@ -413,7 +437,7 @@ ex({ id: 'kniebeuge_kg', name: 'Kniebeuge (Körpergewicht)', cat: 'beine', prima
   mistakes: ['Knie nach innen', 'Fersen heben ab'],
   alt: ['goblet_squat', 'wandsitzen'] });
 ex({ id: 'beinpresse', name: 'Beinpresse', cat: 'beine', primary: ['Quadrizeps', 'Gesäss'], secondary: ['hintere Oberschenkel'],
-  equip: ['machine'], level: 1, anim: 'legpress', compound: true, load: 'machine', ratio: 1.0, contra: ['knie'],
+  equip: ['machine'], level: 1, anim: 'legpress_machine', compound: true, load: 'machine', ratio: 1.0, contra: ['knie'],
   position: 'Rücken fest am Polster, Füsse schulterbreit auf der Platte.',
   steps: ['Sicherung lösen.', 'Knie bis ca. 90° beugen.', 'Hochdrücken, ohne die Knie zu blockieren.'],
   mistakes: ['Knie durchstrecken', 'Gesäss hebt vom Polster ab'],
@@ -437,13 +461,13 @@ ex({ id: 'bulgarian_split', name: 'Bulgarian Split Squat', cat: 'beine', primary
   mistakes: ['Stand zu kurz', 'Oberkörper fällt vor'],
   alt: ['ausfallschritt'] });
 ex({ id: 'beinstrecker', name: 'Beinstrecker (Maschine)', cat: 'beine', primary: ['Quadrizeps'], secondary: [],
-  equip: ['machine'], level: 1, anim: 'leg_ext', load: 'machine', ratio: 0.35, contra: ['knie'],
+  equip: ['machine'], level: 1, anim: 'leg_ext_machine', load: 'machine', ratio: 0.35, contra: ['knie'],
   position: 'Rücken am Polster, Rolle über dem Sprunggelenk.',
   steps: ['Beine strecken.', 'Oben 1 s halten.', 'Langsam absenken.'],
   mistakes: ['Schwung', 'Gesäss hebt ab'],
   alt: ['kniebeuge_kg', 'wandsitzen'] });
 ex({ id: 'beinbeuger', name: 'Beinbeuger (Maschine)', cat: 'beine', primary: ['hintere Oberschenkel'], secondary: ['Waden'],
-  equip: ['machine'], level: 1, anim: 'leg_curl', load: 'machine', ratio: 0.3, contra: ['knie'],
+  equip: ['machine'], level: 1, anim: 'leg_curl_machine', load: 'machine', ratio: 0.3, contra: ['knie'],
   position: 'Bauchlage oder sitzend, Rolle über der Ferse.',
   steps: ['Fersen Richtung Gesäss beugen.', 'Langsam zurück.'],
   mistakes: ['Hüfte hebt ab', 'Schwung'],

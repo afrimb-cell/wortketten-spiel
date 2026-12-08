@@ -1,9 +1,9 @@
 // Service Worker: komplette App-Shell offline verfügbar.
 // Statische Dateien: Netzwerk zuerst (mit Timeout bei schlechtem Empfang), sonst Cache.
 // API-Anfragen laufen nicht über den SW – deren Offline-Logik steckt in js/api.js.
-const CACHE = 'fc-v8';
+const CACHE = 'fc-v9';
 const VIEWS = ['auth', 'coach', 'dashboard', 'exercises', 'health', 'insights', 'live', 'nutrition', 'onboarding', 'profile', 'profileForm', 'progress', 'reminders', 'report', 'review', 'scanner', 'training'];
-const SHELL = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/ui.js', '/js/charts.js', '/js/figure.js', '/js/config.js', '/js/native.js',
+const SHELL = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/ui.js', '/js/charts.js', '/js/figure.js', '/js/machines.js', '/js/config.js', '/js/native.js',
   ...VIEWS.map((v) => `/js/views/${v}.js`), '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 const TIMEOUT_MS = 3500;
 
